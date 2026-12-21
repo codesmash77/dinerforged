@@ -99,10 +99,10 @@ export const RecipesPage: React.FC = () => {
 
       <details className="df-archive-maintenance">
         <summary>Workspace storage</summary>
-        <p>Resetting storage removes saved local recipe data and bookmarks from this browser.</p>
+        <p>Resetting the recipe library deletes custom recipes and restores hidden built-in recipes. Your existing meal plan and bookmarks are kept.</p>
         <button type="button" onClick={() => {
-          if (window.confirm('Reset local recipe storage? This removes saved custom recipes and bookmarks from this browser.')) purgeAndResetStorage();
-        }}><RotateCcw aria-hidden="true" className="h-4 w-4" /> Reset Stale Storage</button>
+          if (window.confirm('Reset this browser’s recipe library? Custom recipes will be deleted. Hidden built-in recipes will reappear. Your meal plan and bookmarks will be kept.')) purgeAndResetStorage();
+        }}><RotateCcw aria-hidden="true" className="h-4 w-4" /> Reset recipe library</button>
       </details>
 
       {activeRecipe && <RecipeDetails recipe={activeRecipe} onClose={() => setActiveRecipe(null)} />}

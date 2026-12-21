@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useLayoutEffect, useRef } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Navbar } from './components/layout/Navbar';
 import { MobileNav } from './components/layout/MobileNav';
 import { Footer } from './components/layout/Footer';
@@ -15,17 +15,18 @@ import { LegalPage } from './pages/LegalPage';
 import { useTheme } from './hooks/useTheme';
 import { IOSInstallPrompt } from './components/pwa/IOSInstallPrompt';
 import { SmartKitchenAssistant } from './components/timers/SmartKitchenAssistant';
+import './diner-motion.css';
+import { DinerAtmosphere } from './components/layout/DinerAtmosphere';
 
-export const App: React.FC = () => {
-  useTheme();
-
+// Only pathname changes receive a short entrance. Input, filtering, and search
+// parameter changes stay in place; the header, footer, dock and timer never remount.
+function DinerRoutes() {
+  const { pathname } = useLocation();
+  const previous = useRef(pathname);
+  const changed = previous.current !== pathname;
+  useLayoutEffect(() => { previous.current = pathname; }, [pathname]);
   return (
-    <BrowserRouter>
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
-        <OfflineBanner />
-        <Navbar /> 
-
-        <main className="flex-1 pb-20 md:pb-8">
+    <div key={pathname} className="df-route-stage" data-route-enter={changed || undefined}>
           <Routes>
             <Route path="/" element={<RecipesPage />} />
             <Route path="/explore" element={<GlobalSearchPage />} />
@@ -37,6 +38,22 @@ export const App: React.FC = () => {
             <Route path="/legal" element={<LegalPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+    </div>
+  );
+}
+
+export const App: React.FC = () => {
+  useTheme();
+
+  return (
+    <BrowserRouter>
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <OfflineBanner />
+        <Navbar />
+
+        <main className="df-route-main flex-1 pb-20 md:pb-8">
+          <DinerAtmosphere />
+          <DinerRoutes />
         </main>
 
         <Footer />

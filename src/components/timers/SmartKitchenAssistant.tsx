@@ -1,116 +1,120 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Sparkles, X, Play, Pause, RotateCcw, Move, BellRing } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X, Play, Pause, RotateCcw, Grip, Timer, BellRing } from 'lucide-react';
 import { remainingAt, timerProgress } from '../../utils/kitchenTimer';
+
+import './kitchen-timer.css';
+
+type Point = { x: number; y: number };
+const DEFAULT_POSITION: Point = { x: 1, y: 1 };
+const POSITION_KEY = 'diner-kitchen-timer-position';
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+const MOVES = [
+  { name: 'left', key: 'ArrowLeft', icon: ArrowLeft, x: -1, y: 0 },
+  { name: 'up', key: 'ArrowUp', icon: ArrowUp, x: 0, y: -1 },
+  { name: 'down', key: 'ArrowDown', icon: ArrowDown, x: 0, y: 1 },
+  { name: 'right', key: 'ArrowRight', icon: ArrowRight, x: 1, y: 0 },
+];
+
+function readPosition(): Point {
+  try {
+    const saved = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null') as Point | null;
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+      return { x: clamp(saved.x), y: clamp(saved.y) };
+    }
+  } catch { /* Storage is optional. */ }
+  return DEFAULT_POSITION;
+}
 
 export const SmartKitchenAssistant: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
-  const [position, setPosition] = useState({ x: window.innerWidth - 380, y: window.innerHeight - 200 });
+  const [showMoves, setShowMoves] = useState(false);
+  const [position, setPosition] = useState(readPosition);
+  const [space, setSpace] = useState<Point | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  const areaRef = useRef<HTMLDivElement>(null);
+  const widgetRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const overlayId = React.useId();
+  const movesId = React.useId();
+  const moveHelpId = React.useId();
   const deadline = useRef<number | null>(null);
   const audio = useRef<AudioContext | null>(null);
-
-  useEffect(() => {
-    const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
-  }, []);
-  useEffect(() => { if (isOpen) closeRef.current?.focus(); }, [isOpen]);
-
-  const closePanel = () => {
-    setIsOpen(false);
-    requestAnimationFrame(() => triggerRef.current?.focus());
-  };
-
-  const dragRef = useRef<{ startX: number; startY: number; initialX: number; initialY: number }>({
-    startX: 0,
-    startY: 0,
-    initialX: 0,
-    initialY: 0,
-  });
-
-  // Timer States
-  const [timeLeft, setTimeLeft] = useState<number>(300); // default 5 mins in seconds
-  const [initialDuration, setInitialDuration] = useState<number>(300);
+  const drag = useRef<{ id: number; origin: Point; start: Point; latest: Point; bounds: Point; moved: boolean } | null>(null);
+  const frame = useRef(0);
+  const suppressClick = useRef(false);
+  const [timeLeft, setTimeLeft] = useState(300);
+  const [initialDuration, setInitialDuration] = useState(300);
   const [isRunning, setIsRunning] = useState(false);
   const [timerLabel, setTimerLabel] = useState('General Cooking');
 
-  // Smooth RAF position tracking to prevent any layout jank
-  const posRef = useRef(position);
-  posRef.current = position;
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0 || window.innerWidth < 768 || (e.target as HTMLElement).closest('button')) return;
-    e.preventDefault();
-    setIsDragging(true);
-    dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      initialX: posRef.current.x,
-      initialY: posRef.current.y,
+  React.useLayoutEffect(() => {
+    const area = areaRef.current;
+    const widget = widgetRef.current;
+    if (!area || !widget) return;
+    const measure = () => {
+      const next = { x: Math.max(0, area.clientWidth - widget.offsetWidth), y: Math.max(0, area.clientHeight - widget.offsetHeight) };
+      setSpace(prev => prev?.x === next.x && prev.y === next.y ? prev : next);
     };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    observer.observe(widget);
+    return () => observer.disconnect();
+  }, [isOpen]);
+  useEffect(() => { if (isOpen) closeRef.current?.focus({ preventScroll: true }); }, [isOpen]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  const persist = (next: Point) => {
+    setPosition(next);
+    try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* Storage is optional. */ }
   };
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (window.innerWidth < 768 || e.touches.length !== 1 || (e.target as HTMLElement).closest('button')) return;
-    const touch = e.touches[0];
-    setIsDragging(true);
-    dragRef.current = {
-      startX: touch.clientX,
-      startY: touch.clientY,
-      initialX: posRef.current.x,
-      initialY: posRef.current.y,
-    };
+  const closePanel = () => {
+    setIsOpen(false);
+    setShowMoves(false);
+    requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   };
-
-  const handleMouseMove = useCallback((e: MouseEvent) => {
-    if (!isDragging) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-
-    const newX = Math.max(10, Math.min(window.innerWidth - 320, dragRef.current.initialX + dx));
-    const newY = Math.max(10, Math.min(window.innerHeight - 100, dragRef.current.initialY + dy));
-
-    requestAnimationFrame(() => {
-      setPosition({ x: newX, y: newY });
+  const nudge = (x: number, y: number, distance = 28) => {
+    if (!space) return;
+    persist({
+      x: space.x ? clamp(position.x + x * distance / space.x) : position.x,
+      y: space.y ? clamp(position.y + y * distance / space.y) : position.y,
     });
-  }, [isDragging]);
-
-  const handleTouchMove = useCallback((e: TouchEvent) => {
-    if (!isDragging || e.touches.length === 0) return;
-    const touch = e.touches[0];
-    const dx = touch.clientX - dragRef.current.startX;
-    const dy = touch.clientY - dragRef.current.startY;
-
-    const newX = Math.max(10, Math.min(window.innerWidth - 320, dragRef.current.initialX + dx));
-    const newY = Math.max(10, Math.min(window.innerHeight - 100, dragRef.current.initialY + dy));
-
-    requestAnimationFrame(() => {
-      setPosition({ x: newX, y: newY });
-    });
-  }, [isDragging]);
-
-  const handleDragEnd = useCallback(() => {
-    setIsDragging(false);
-  }, []);
-
-  useEffect(() => {
-    if (isDragging) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleDragEnd);
-      window.addEventListener('touchmove', handleTouchMove);
-      window.addEventListener('touchend', handleDragEnd);
+  };
+  const startDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!event.isPrimary || event.button !== 0 || !space) return;
+    suppressClick.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, origin: position, latest: position, bounds: space,
+      start: { x: event.clientX, y: event.clientY }, moved: false };
+  };
+  const moveDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    const dx = event.clientX - state.start.x;
+    const dy = event.clientY - state.start.y;
+    if (!state.moved && Math.hypot(dx, dy) < 6) return;
+    if (!state.moved) {
+      state.moved = true;
+      suppressClick.current = true;
+      setIsDragging(true);
     }
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleDragEnd);
-      window.removeEventListener('touchmove', handleTouchMove);
-      window.removeEventListener('touchend', handleDragEnd);
+    state.latest = {
+      x: state.bounds.x ? clamp(state.origin.x + dx / state.bounds.x) : state.origin.x,
+      y: state.bounds.y ? clamp(state.origin.y + dy / state.bounds.y) : state.origin.y,
     };
-  }, [isDragging, handleMouseMove, handleTouchMove, handleDragEnd]);
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => setPosition(state.latest));
+  };
+  const finishDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    drag.current = null;
+    cancelAnimationFrame(frame.current);
+    if (state.moved) persist(state.latest);
+    setIsDragging(false);
+  };
 
   const unlockChime = () => {
     try {
@@ -194,41 +198,78 @@ export const SmartKitchenAssistant: React.FC = () => {
   };
 
   const progressPercentage = timerProgress(initialDuration, timeLeft);
-  const desktop = viewport.width >= 768;
+  const stateText = timeLeft === 0 ? 'Timer complete' : isRunning ? 'Timer running' : 'Kitchen timer';
 
   return (
-    <div
-      style={desktop ? {
-        left: Math.max(16, Math.min(position.x, viewport.width - (isOpen ? 336 : 200))),
-        top: Math.max(16, Math.min(position.y, viewport.height - (isOpen ? 352 : 70))),
-      } : undefined}
-      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-40 select-none md:bottom-auto md:right-auto"
-      onKeyDown={(event) => { if (isOpen && event.key === 'Escape') closePanel(); }}
-    >
+    <div ref={areaRef} className="df-timer-area">
+      <div
+        ref={widgetRef}
+        className="df-timer-widget"
+        style={space ? { left: position.x * space.x, top: position.y * space.y, right: "auto", bottom: "auto" } : undefined}
+        onKeyDown={(event) => {
+          if (!isOpen || event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          closePanel();
+        }}
+      >
       {isOpen ? (
-        <section id={overlayId} aria-label="Kitchen timer" className="w-[min(20rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-6rem)] overflow-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-2xl backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 space-y-4">
-
-          {/* Draggable Header */}
-          <div
-            className="flex items-center justify-between border-b pb-2.5 dark:border-slate-800 md:cursor-grab md:active:cursor-grabbing"
-            onMouseDown={handleMouseDown}
-            onTouchStart={handleTouchStart}
-          >
-            <div className="flex items-center gap-2 text-culinary-500 font-bold text-xs uppercase tracking-wide">
-              <Move className="hidden h-4 w-4 text-slate-400 md:block" />
-              <Sparkles className="h-4 w-4" />
+        <section id={overlayId} aria-label="Kitchen timer" className="df-timer-panel rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-4 space-y-4">
+          <div className="flex items-center justify-between gap-1 border-b pb-2 dark:border-slate-800">
+            <div className="flex flex-1 items-center gap-2 text-culinary-600 dark:text-culinary-300 font-bold text-xs uppercase tracking-wide">
+              <Timer aria-hidden="true" className="h-4 w-4 shrink-0" />
               <span>Kitchen timer</span>
             </div>
+            <button
+              type="button"
+              className="df-timer-control df-timer-handle"
+              data-dragging={isDragging}
+              aria-label="Move kitchen timer"
+              aria-describedby={moveHelpId}
+              aria-expanded={showMoves}
+              aria-controls={showMoves ? movesId : undefined}
+              title="Drag or use arrow keys to move"
+              onPointerDown={startDrag}
+              onPointerMove={moveDrag}
+              onPointerUp={finishDrag}
+              onPointerCancel={finishDrag}
+              onLostPointerCapture={finishDrag}
+              onClick={event => {
+                if (event.detail && suppressClick.current) { suppressClick.current = false; return; }
+                setShowMoves(open => !open);
+              }}
+              onKeyDown={event => {
+                const move = MOVES.find(direction => direction.key === event.key);
+                if (!move && event.key !== 'Home') return;
+                event.preventDefault();
+                if (move) nudge(move.x, move.y, event.shiftKey ? 64 : 28);
+                else persist(DEFAULT_POSITION);
+              }}
+            ><Grip aria-hidden="true" className="h-5 w-5" /></button>
+            <span className="sr-only" id={moveHelpId}>Drag to move, use arrow keys, or activate for movement buttons. Home restores the default corner.</span>
             <button
               ref={closeRef}
               type="button"
               aria-label="Close kitchen timer"
               onClick={closePanel}
-              className="rounded-lg p-1 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="df-timer-control"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
+
+          {showMoves && (
+            <div id={movesId} role="group" aria-label="Timer position" className="df-timer-moves">
+              {MOVES.map(({ name, icon: Icon, x, y }) => (
+                <button type="button" key={name} className="df-timer-control" aria-label={`Move timer ${name}`} onClick={() => nudge(x, y)}>
+                  <Icon aria-hidden="true" className="h-4 w-4" />
+                </button>
+              ))}
+              <button type="button" className="df-timer-control" aria-label="Restore default timer position" title="Restore default position" onClick={() => persist(DEFAULT_POSITION)}>
+                <RotateCcw aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
           {/* Active Timer Display & Ring */}
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 border border-slate-100 dark:border-slate-800 text-center space-y-3 relative overflow-hidden">
@@ -258,6 +299,7 @@ export const SmartKitchenAssistant: React.FC = () => {
               <button
                 onClick={() => adjustTime(-60)}
                 title="Subtract 1 minute"
+                aria-label="Subtract 1 minute"
                 className="rounded-lg bg-slate-200 dark:bg-slate-700 px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-300 transition-colors"
               >
                 -1m
@@ -275,7 +317,8 @@ export const SmartKitchenAssistant: React.FC = () => {
                   setIsRunning(false);
                   setTimeLeft(initialDuration);
                 }}
-                title="Reset Timer"
+                aria-label="Reset timer"
+                title="Reset timer"
                 className="rounded-lg border border-slate-300 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -283,6 +326,7 @@ export const SmartKitchenAssistant: React.FC = () => {
               <button
                 onClick={() => adjustTime(60)}
                 title="Add 1 minute"
+                aria-label="Add 1 minute"
                 className="rounded-lg bg-slate-200 dark:bg-slate-700 px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-300 transition-colors"
               >
                 +1m
@@ -321,13 +365,19 @@ export const SmartKitchenAssistant: React.FC = () => {
           ref={triggerRef}
           type="button"
           aria-expanded={false}
+          aria-label={stateText}
+          title={stateText}
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2.5 rounded-full bg-culinary-500 px-4 py-3 text-xs font-bold text-slate-950 shadow-2xl hover:bg-culinary-400 transition-all cursor-pointer border border-culinary-400/50 hover:scale-105"
+          className="df-timer-trigger"
+          data-status={timeLeft === 0 ? 'done' : isRunning ? 'active' : 'idle'}
         >
-          <Sparkles className="h-4 w-4" />
-          <span>{isRunning ? formatTime(timeLeft) : timeLeft === 0 ? 'Timer done' : 'Kitchen timer'}</span>
+          {timeLeft === 0
+            ? <BellRing aria-hidden="true" className="h-5 w-5" />
+            : <Timer aria-hidden="true" className="h-5 w-5" />}
         </button>
       )}
+      </div>
+      <span className="sr-only" role="status">{timeLeft === 0 && !isOpen ? 'Kitchen timer complete' : ''}</span>
     </div>
   );
 };

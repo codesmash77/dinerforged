@@ -16,10 +16,17 @@ export const MealPlannerPage: React.FC = () => {
   const [activeSlot, setActiveSlot] = useState<{ day: keyof WeeklyPlan; meal: 'breakfast' | 'lunch' | 'dinner' } | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isRouletteOpen, setIsRouletteOpen] = useState(false);
+  const [pantrySuggestion, setPantrySuggestion] = useState<Recipe | null>(null);
+  const hasOpenSlot = DAYS.some(day => MEALS.some(meal => !weeklyPlan[day]?.[meal]));
 
   const optimization = calculateInventoryReuseIndex(weeklyPlan);
 
   const handleOpenPicker = (day: keyof WeeklyPlan, meal: 'breakfast' | 'lunch' | 'dinner') => {
+    if (pantrySuggestion && !weeklyPlan[day]?.[meal]) {
+      setMealPlanSlot(day, meal, pantrySuggestion);
+      setPantrySuggestion(null);
+      return;
+    }
     setActiveSlot({ day, meal });
     setIsPickerOpen(true);
   };
@@ -58,6 +65,15 @@ export const MealPlannerPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {pantrySuggestion && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-culinary-500/40 p-4">
+          <p role="status" className="text-sm">
+            <strong>{pantrySuggestion.title}</strong> · {hasOpenSlot ? 'Choose an empty meal slot to add this recipe.' : 'Your week is full. Remove a meal to choose a slot.'}
+          </p>
+          <button type="button" onClick={() => setPantrySuggestion(null)} className="rounded-lg px-3 py-2 text-sm font-semibold">Cancel selection</button>
+        </div>
+      )}
 
       {/* Analytics & Reuse Index Bar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -102,6 +118,7 @@ export const MealPlannerPage: React.FC = () => {
                           {assigned.title}
                         </span>
                         <button
+                          aria-label={`Remove ${meal} on ${day}`}
                           onClick={() => setMealPlanSlot(day, meal, undefined)}
                           className="text-slate-400 hover:text-red-400 ml-1"
                         >
@@ -110,6 +127,7 @@ export const MealPlannerPage: React.FC = () => {
                       </div>
                     ) : (
                       <button
+                        aria-label={`Add ${meal} on ${day}`}
                         onClick={() => handleOpenPicker(day, meal)}
                         className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 py-1.5 text-xs font-medium text-slate-500 hover:border-culinary-500 hover:text-culinary-600 dark:border-slate-700 dark:text-slate-400 transition-colors"
                       >
@@ -139,9 +157,7 @@ export const MealPlannerPage: React.FC = () => {
       <PantryRouletteModal
         isOpen={isRouletteOpen}
         onClose={() => setIsRouletteOpen(false)}
-        onSelectRecipe={(r) => {
-          setMealPlanSlot('mon', 'dinner', r);
-        }}
+        onSelectRecipe={setPantrySuggestion}
       />
     </div>
   );

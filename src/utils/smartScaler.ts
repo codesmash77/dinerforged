@@ -1,11 +1,11 @@
-import { Ingredient } from '../types';
+import type { Ingredient } from '../types';
 
 export function smartScaleIngredients(
   ingredients: Ingredient[],
   baseServings: number,
   targetServings: number
 ): Ingredient[] {
-  if (!baseServings || baseServings <= 0) return ingredients;
+  if (!Number.isFinite(baseServings) || baseServings <= 0 || !Number.isFinite(targetServings) || targetServings <= 0) return ingredients;
 
   const linearFactor = targetServings / baseServings;
 
@@ -16,11 +16,15 @@ export function smartScaleIngredients(
 
     let scalingFactor = linearFactor;
 
-    // Non-linear scaling for spices and leavening agents to prevent over-seasoning
-    if (cat.includes('spice') || cat.includes('seasoning') || name.includes('salt') || name.includes('pepper')) {
-      scalingFactor = Math.pow(linearFactor, 0.75);
-    } else if (cat.includes('leavening') || name.includes('yeast') || name.includes('baking powder') || name.includes('baking soda')) {
+    const seasoningName = /^(?:[a-z]+ )?salt(?: to taste)?$|^(?:ground )?(?:(?:black|white|cayenne|sichuan) )?pepper(?:corns?| to taste)?$/i.test(name.trim());
+    const leavenerName = /\b(?:yeast|baking powder|baking soda)\b/.test(name);
+
+    if (ing.scalingType === 'fixed_binders') {
+      scalingFactor = 1;
+    } else if (ing.scalingType === 'sublinear_leavening' || (!ing.scalingType && (cat === 'leavening' || leavenerName))) {
       scalingFactor = Math.pow(linearFactor, 0.65);
+    } else if (ing.scalingType === 'sublinear_spices' || (!ing.scalingType && (cat.includes('spice') || cat.includes('seasoning') || seasoningName))) {
+      scalingFactor = Math.pow(linearFactor, 0.75);
     }
 
     const scaledAmount = Number((numericAmount * scalingFactor).toFixed(2));

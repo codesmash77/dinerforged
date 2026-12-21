@@ -3,6 +3,24 @@ import { X, ChevronLeft, ChevronRight, Mic, Play, Pause, RotateCcw, Volume2, Ale
 import { Recipe } from '../../types';
 import { useRecipeVoice } from '../../hooks/useRecipeVoice';
 
+type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
+type CookingRecognition = {
+  continuous: boolean; interimResults: boolean; lang: string;
+  start: () => void; abort: () => void;
+  onstart: (() => void) | null; onend: (() => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onresult: ((event: RecognitionResult) => void) | null;
+};
+type VoiceState = 'off' | 'starting' | 'listening' | 'reading';
+
+function recognitionConstructor() {
+  const browser = window as Window & {
+    SpeechRecognition?: new () => CookingRecognition;
+    webkitSpeechRecognition?: new () => CookingRecognition;
+  };
+  return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+}
+
 interface HandsFreeCookingModeProps {
   recipe: Recipe;
   onClose: () => void;
@@ -19,127 +37,129 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
     return () => { if (dialog.open) dialog.close(); };
   }, []);
   const [currentStep, setCurrentStep] = useState(0);
-  const [isListening, setIsListening] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>('off');
   const [micError, setMicError] = useState<string | null>(null);
   const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
   const [isTimerActive, setIsTimerActive] = useState(false);
-  const [voiceEnabledByUser, setVoiceEnabledByUser] = useState(false);
-
   const { speak, stop: stopSpeech, isSpeaking } = useRecipeVoice();
-  const recognitionRef = useRef<any>(null);
-  const audioStreamRef = useRef<MediaStream | null>(null);
-
-  const instructionsList = (recipe.instructions || []).map((step) => 
+  const recognizer = useRef<CookingRecognition | null>(null);
+  const voiceWanted = useRef(false);
+  const narrationRevision = useRef(0);
+  const supportsRecognition = Boolean(recognitionConstructor());
+  const supportsNarration = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
+  const instructionsList = (recipe.instructions || []).map((step) =>
     typeof step === 'string' ? step : step.text
   );
+  const instruction = instructionsList[currentStep];
 
-  // Start speech recognition helper function
-  const startListeningEngine = useCallback(() => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return;
+  const abortRecognition = useCallback(() => {
+    const current = recognizer.current;
+    recognizer.current = null;
+    if (!current) return;
+    current.onstart = current.onresult = current.onerror = current.onend = null;
+    try { current.abort(); } catch { /* already stopped */ }
+  }, []);
 
-    if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (e) {}
-    }
+  const endVoice = useCallback(() => {
+    voiceWanted.current = false;
+    narrationRevision.current += 1;
+    abortRecognition();
+    stopSpeech();
+  }, [abortRecognition, stopSpeech]);
 
-    const recognition = new SpeechRecognition();
-    recognitionRef.current = recognition;
-    recognition.continuous = true;
-    recognition.interimResults = false;
-    recognition.lang = 'en-US';
-
-    recognition.onstart = () => {
-      setIsListening(true);
-      setMicError(null);
-    };
-
-    recognition.onresult = (event: any) => {
-      if (isSpeaking) return; // Ignore input while audio is playing
-
-      const lastResultIndex = event.results.length - 1;
-      const transcript = event.results[lastResultIndex][0].transcript.toLowerCase().trim();
-      console.log('Voice Command Received:', transcript);
-
-      if (transcript.includes('next') || transcript.includes('forward') || transcript.includes('continue')) {
-        setCurrentStep((prev) => Math.min(instructionsList.length - 1, prev + 1));
-      } else if (transcript.includes('back') || transcript.includes('previous') || transcript.includes('last')) {
-        setCurrentStep((prev) => Math.max(0, prev - 1));
-      }
-    };
-
-    recognition.onerror = (event: any) => {
-      console.error('Speech error:', event.error);
-      if (event.error === 'not-allowed') {
-        setMicError('Microphone permission denied.');
-        setIsListening(false);
-      }
-    };
-
-    recognition.onend = () => {
-      // Auto-restart if user wanted voice control active and app is not currently speaking
-      if (voiceEnabledByUser && recognitionRef.current && !isSpeaking) {
-        try { recognitionRef.current.start(); } catch (e) {}
-      }
-    };
-
+  const startListening = useCallback(() => {
+    const Recognition = recognitionConstructor();
+    if (!Recognition || !voiceWanted.current || !dialogRef.current?.open) return;
+    abortRecognition();
+    setVoiceState('starting');
     try {
-      recognition.start();
-      setIsListening(true);
-    } catch (e) {
-      console.error('Recognition start error:', e);
+      const session = new Recognition();
+      recognizer.current = session;
+      session.continuous = true;
+      session.interimResults = false;
+      session.lang = 'en-US';
+      const isCurrent = () => voiceWanted.current && dialogRef.current?.open && recognizer.current === session;
+      session.onstart = () => { if (isCurrent()) setVoiceState('listening'); };
+      session.onresult = ({ results }) => {
+        if (!isCurrent()) return;
+        const transcript = results[results.length - 1]?.[0]?.transcript.toLowerCase().trim() ?? '';
+        if (/^(next|forward|continue)( step)?[.!]?$/.test(transcript)) {
+          setCurrentStep((prev) => Math.min(instructionsList.length - 1, prev + 1));
+        } else if (/^(back|previous|last)( step)?[.!]?$/.test(transcript)) {
+          setCurrentStep((prev) => Math.max(0, prev - 1));
+        }
+      };
+      session.onerror = ({ error }) => {
+        if (!isCurrent()) return;
+        voiceWanted.current = false;
+        abortRecognition();
+        setVoiceState('off');
+        setMicError(error === 'not-allowed' || error === 'service-not-allowed'
+          ? 'Microphone access was denied. You can still use Previous and Next.'
+          : 'Voice control stopped. You can retry or keep cooking with Previous and Next.');
+      };
+      session.onend = () => {
+        if (!isCurrent()) return;
+        recognizer.current = null;
+        voiceWanted.current = false;
+        setVoiceState('off');
+        setMicError('Voice control stopped. Enable it again to resume, or use Previous and Next.');
+      };
+      // SpeechRecognition owns its permission prompt and audio capture. Do not
+      // create a second MediaStream that can outlive the dialog.
+      session.start();
+    } catch {
+      voiceWanted.current = false;
+      abortRecognition();
+      setVoiceState('off');
+      setMicError('Voice control could not start. You can still use Previous and Next.');
     }
-  }, [isSpeaking, instructionsList.length, voiceEnabledByUser]);
+  }, [abortRecognition, instructionsList.length]);
 
-  // Read step aloud, then automatically activate speech listening once speech ends
   const speakCurrentStep = useCallback(() => {
-    if (!instructionsList[currentStep]) return;
-
-    // Stop mic temporarily while speaking to prevent feedback loops
-    if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (e) {}
-    }
-    setIsListening(false);
-
-    speak(`Step ${currentStep + 1}: ${instructionsList[currentStep]}`, () => {
-      // EXACTLY when TTS finishes, automatically enable voice listening if user opted in
-      if (voiceEnabledByUser) {
-        startListeningEngine();
-      }
-    });
-  }, [currentStep, instructionsList, speak, voiceEnabledByUser, startListeningEngine]);
-
-  useEffect(() => {
-    speakCurrentStep();
-    return () => {
-      stopSpeech();
-    };
-  }, [currentStep]);
-
-  // Initialize microphone permission and voice control on user gesture
-  const activateVoiceControl = async () => {
-    setMicError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioStreamRef.current = stream;
-    } catch (err) {
-      setMicError('Microphone permission blocked. Please enable it in browser settings.');
+    if (!instruction || !supportsNarration) {
+      if (voiceWanted.current) startListening();
       return;
     }
+    const revision = ++narrationRevision.current;
+    abortRecognition();
+    if (voiceWanted.current) setVoiceState('reading');
+    speak(`Step ${currentStep + 1}: ${instruction}`, () => {
+      if (revision === narrationRevision.current && voiceWanted.current && dialogRef.current?.open) startListening();
+    });
+  }, [abortRecognition, currentStep, instruction, speak, startListening, supportsNarration]);
 
-    setVoiceEnabledByUser(true);
-    startListeningEngine();
+  useEffect(() => {
+    if (voiceWanted.current) speakCurrentStep();
+  }, [speakCurrentStep]);
+
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState !== 'hidden' || !voiceWanted.current) return;
+      endVoice();
+      setVoiceState('off');
+      setMicError('Voice control stopped when you left this tab. You can enable it again.');
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', endVoice);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', endVoice);
+      endVoice();
+    };
+  }, [endVoice]);
+
+  const activateVoiceControl = () => {
+    if (!supportsRecognition) return;
+    setMicError(null);
+    voiceWanted.current = true;
+    startListening();
   };
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (recognitionRef.current) recognitionRef.current.stop();
-      if (audioStreamRef.current) {
-        audioStreamRef.current.getTracks().forEach((t) => t.stop());
-      }
-      stopSpeech();
-    };
-  }, [stopSpeech]);
+  const deactivateVoiceControl = () => {
+    endVoice();
+    setVoiceState('off');
+  };
 
   // Timer countdown hook
   useEffect(() => {
@@ -165,7 +185,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const dismissCooking = () => { stopSpeech(); dialogRef.current?.close(); onClose(); };
+  const dismissCooking = () => { endVoice(); dialogRef.current?.close(); onClose(); };
 
   return (
     <dialog
@@ -181,22 +201,19 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
           <h2 id={headingId} className="text-xl md:text-2xl font-bold">{recipe.title}</h2>
         </div>
         <div className="flex items-center gap-3">
-          {!voiceEnabledByUser ? (
-            <button
-              onClick={activateVoiceControl}
-              className="flex items-center gap-2 rounded-full bg-culinary-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-culinary-400 transition-colors shadow-lg animate-bounce"
-            >
-              <Mic className="h-4 w-4" />
-              <span>Tap to Enable Voice Control</span>
+          {supportsRecognition && (voiceState === 'off' ? (
+            <button type="button" onClick={activateVoiceControl} className="flex items-center gap-2 rounded-full bg-culinary-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-culinary-400">
+              <Mic aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>Enable voice control</span>
             </button>
           ) : (
-            <div className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold ${
-              isListening ? 'bg-red-500 text-white animate-pulse shadow-lg shadow-red-500/30' : 'bg-slate-800 text-slate-300'
-            }`}>
-              <Mic className="h-4 w-4" />
-              <span>{isListening ? '🎙️ Listening for "Next" / "Back"...' : '⏳ Ready...'}</span>
+            <div className="flex flex-wrap justify-end gap-2 text-xs">
+              <span role="status" className="self-center text-slate-300">
+                {voiceState === 'starting' ? 'Waiting for microphone' : voiceState === 'reading' ? 'Reading step' : 'Listening for Next or Back'}
+              </span>
+              <button type="button" onClick={deactivateVoiceControl} className="rounded-full bg-slate-800 px-3 py-2 font-bold text-white">Turn off voice</button>
             </div>
-          )}
+          ))}
           <button type="button" aria-label="Close cooking mode" data-cooking-close onClick={dismissCooking} className="rounded-full bg-slate-800 p-2 text-slate-300 hover:bg-slate-700">
             <X className="h-6 w-6" />
           </button>
@@ -204,8 +221,10 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
       </div>
 
       {/* Mic Error Banner */}
+      {!supportsRecognition && <p role="status" className="mt-4 text-sm text-slate-300">Voice control is unavailable in this browser. Use Previous and Next to cook manually.</p>}
+      {supportsRecognition && voiceState === 'off' && !micError && <p className="mt-3 text-xs text-slate-300">Voice input is optional and may use your browser’s speech service.</p>}
       {micError && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-400">
+        <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-400">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{micError}</span>
         </div>
@@ -219,6 +238,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
           </div>
           <button
             onClick={speakCurrentStep}
+            disabled={!supportsNarration}
             className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition-colors"
           >
             <Volume2 className={`h-4 w-4 text-culinary-400 ${isSpeaking ? 'animate-pulse' : ''}`} />

@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+
+const path=fileURLToPath(new URL('../src/services/googleDriveSync.ts',import.meta.url));
+const source=await build({ entryPoints:[path],bundle:true,write:false,platform:'node',format:'esm' });
+const { uploadBackupToDrive, downloadBackupFromDrive }=await import('data:text/javascript,'+encodeURIComponent(source.outputFiles[0].text));
+
+test('Drive uses multipart/related with the metadata followed by the JSON backup', async t => {
+  const fetch=t.mock.method(globalThis,'fetch',async (input,settings) => {
+    const url=new URL(input);
+    assert.equal(settings.headers.Authorization,'Bearer fixture');
+    if(url.pathname==='/drive/v3/files'){
+      assert.match(url.searchParams.get('q'),/name='dinerforged-backup.json'/);
+      assert.equal(url.searchParams.get('fields'),'files(id),nextPageToken');
+      return Response.json({files:[{id:'existing'}]});
+    }
+    assert.equal(settings.method,'PATCH');
+    assert.equal(url.pathname,'/upload/drive/v3/files/existing');
+    assert.equal(url.searchParams.get('uploadType'),'multipart');
+    const boundary=settings.headers['Content-Type'].match(/^multipart\/related; boundary=(df-.+)$/)?.[1];
+    assert.ok(boundary);
+    const body=await settings.body.text();
+    assert.equal(body.split('--'+boundary).length,4);
+    assert.ok(body.indexOf('dinerforged-backup.json')<body.indexOf('fictional recipe'));
+    return Response.json({id:'existing'});
+  });
+  await uploadBackupToDrive({ title:'fictional recipe' },'fixture');
+  assert.equal(fetch.mock.callCount(),2);
+});
+
+test('Drive list failure never creates a duplicate backup; invalid JSON is not restored',async t=>{
+  const fail=t.mock.method(globalThis,'fetch',async ()=>new Response('',{status:403}));
+  await assert.rejects(uploadBackupToDrive({ test:true },'fixture'),/Unable to find/);
+  assert.equal(fail.mock.callCount(),1);
+
+  fail.mock.mockImplementation(async (url)=> new URL(url).pathname==='/drive/v3/files'
+    ? Response.json({files:[{id:'lookup'}]}) : new Response('not-json'));
+  await assert.rejects(downloadBackupFromDrive('fixture'),/not valid JSON/);
+});

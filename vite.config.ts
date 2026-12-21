@@ -8,7 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['forge-icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
+      injectRegister: null,
+      includeAssets: ['forge-icon.svg', 'recipe-cover-fallback.svg', 'diner-theme.js', 'diner-ink-field.svg', 'fonts/diner-display.woff', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         name: 'DinerForged',
         short_name: 'DinerForged',

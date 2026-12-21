@@ -1,15 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { Cloud, Upload, Download, CheckCircle2, AlertCircle, X, ShieldCheck } from 'lucide-react';
 import { initGoogleTokenClient, uploadBackupToDrive, downloadBackupFromDrive } from '../../services/googleDriveSync';
 import { LegalModal } from './LegalModal';
+import { useAppStore } from '../../store/useAppStore';
+import { makeCloudSnapshot, replaceCloudWorkspace } from '../../utils/cloudBackup';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onRestoreState: (state: any) => void;
+  /** Legacy caller prop; restores now apply to the running store without a reload. */
+  onRestoreState?: (state: unknown) => void;
 }
 
-export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose, onRestoreState }) => {
+export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose }) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    closeRef.current?.focus();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [isOpen]);
+
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -19,9 +35,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose,
   const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
 
   useEffect(() => {
+    let active = true;
     if (isOpen && window.google) {
       try {
         const client = initGoogleTokenClient(GOOGLE_CLIENT_ID, (token) => {
+          if (!active) return;
           setAccessToken(token);
           setStatusMessage({ text: 'Connected to Google Drive successfully!', type: 'success' });
         });
@@ -30,9 +48,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose,
         console.error('Error initializing Google client:', e);
       }
     }
+    return () => { active = false; };
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const dismiss = () => {
+    setActiveLegalModal(null);
+    setIsLoading(false);
+    dialogRef.current?.close();
+    onClose();
+  };
 
   const handleAuthenticate = () => {
     if (tokenClient) {
@@ -43,83 +69,110 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose,
   };
 
   const handleBackup = async () => {
-    if (!accessToken) return;
+    const openDialog = dialogRef.current;
+    if (!accessToken || !openDialog?.open) return;
+    const active = () => openDialog.open && dialogRef.current === openDialog;
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const appData = {
-        recipes: localStorage.getItem('dinerforged_recipes'),
-        mealPlanner: localStorage.getItem('dinerforged_planner'),
-        favorites: localStorage.getItem('dinerforged_favorites'),
-        techniques: localStorage.getItem('dinerforged_techniques'),
-        timestamp: new Date().toISOString(),
-      };
-
-      await uploadBackupToDrive(appData, accessToken);
-      setStatusMessage({ text: 'Backup uploaded successfully to your Google Drive!', type: 'success' });
-    } catch (error) {
-      setStatusMessage({ text: 'Backup failed. Please re-authenticate and try again.', type: 'error' });
+      const snapshot = makeCloudSnapshot(useAppStore.getState());
+      await uploadBackupToDrive(snapshot, accessToken);
+      if (active()) setStatusMessage({ text: 'Your current workspace was backed up to Google Drive.', type: 'success' });
+    } catch {
+      if (active()) setStatusMessage({ text: 'Backup failed. Check your workspace and Drive connection, then try again.', type: 'error' });
     } finally {
-      setIsLoading(false);
+      if (active()) setIsLoading(false);
     }
   };
 
   const handleRestore = async () => {
-    if (!accessToken) return;
+    const openDialog = dialogRef.current;
+    if (!accessToken || !openDialog?.open) return;
+    const active = () => openDialog.open && dialogRef.current === openDialog;
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const backupData = await downloadBackupFromDrive(accessToken);
-      if (!backupData) {
-        setStatusMessage({ text: 'No existing Dinerforged backup found in your Google Drive.', type: 'error' });
-        setIsLoading(false);
+      const backup = await downloadBackupFromDrive(accessToken);
+      if (!active()) return;
+      if (backup === null) {
+        setStatusMessage({ text: 'No DinerForged backup was found in your Google Drive.', type: 'error' });
         return;
       }
-
-      if (backupData.recipes) localStorage.setItem('dinerforged_recipes', backupData.recipes);
-      if (backupData.mealPlanner) localStorage.setItem('dinerforged_planner', backupData.mealPlanner);
-      if (backupData.favorites) localStorage.setItem('dinerforged_favorites', backupData.favorites);
-      if (backupData.techniques) localStorage.setItem('dinerforged_techniques', backupData.techniques);
-
-      onRestoreState(backupData);
-      setStatusMessage({ text: 'Data restored successfully from Google Drive! Refreshing state...', type: 'success' });
-      setTimeout(() => window.location.reload(), 1500);
+      const applied = await replaceCloudWorkspace(
+        backup,
+        workspace => active() && window.confirm(
+          `Replace this browser’s current recipes, bookmarks, meal plan, grocery checks, techniques and utensils with this backup (${workspace.customRecipes.length} custom recipes)? Your current appearance setting will stay the same. This cannot be undone.`
+        ),
+        async workspace => {
+          if (!active()) return;
+          const options = useAppStore.persist.getOptions();
+          if (!options.storage || !options.name) throw new Error('Local storage is unavailable. No workspace data was changed.');
+          const previous = await options.storage.getItem(options.name);
+          if (!active()) throw new Error('Restore canceled.');
+          const next = { ...useAppStore.getState(), ...workspace };
+          // Save one complete record before hydration. An atomic storage write
+          // failure (such as quota) leaves the previous record and store intact.
+          await options.storage.setItem(options.name, { state: options.partialize?.(next) ?? next, version: options.version });
+          try {
+            await useAppStore.persist.rehydrate();
+            if (!useAppStore.persist.hasHydrated()) throw new Error('Could not reload local data.');
+          } catch (error) {
+            if (previous) await options.storage.setItem(options.name, previous);
+            else await options.storage.removeItem(options.name);
+            throw error;
+          }
+        },
+      );
+      if (active()) setStatusMessage({
+        text: applied ? 'Workspace restored. Your current appearance setting was kept.' : 'Restore canceled. No local data was changed.',
+        type: applied ? 'success' : 'info',
+      });
     } catch (error) {
-      setStatusMessage({ text: 'Failed to restore backup from Google Drive.', type: 'error' });
+      if (active()) setStatusMessage({
+        text: error instanceof Error && /^(This file|The backup contains|Local storage)/.test(error.message)
+          ? error.message : 'Restore failed. Check your Drive connection and local storage, then try again.',
+        type: 'error',
+      });
     } finally {
-      setIsLoading(false);
+      if (active()) setIsLoading(false);
     }
   };
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-        <div className="relative w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-6 text-white shadow-2xl">
+      <dialog
+        ref={dialogRef}
+        className="df-legal-dialog"
+        aria-labelledby={titleId}
+        onCancel={(event) => { event.preventDefault(); dismiss(); }}
+        onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}
+      >
+        <div className="df-legal-sheet">
           
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-800 pb-4">
             <div className="flex items-center gap-2.5 text-culinary-400 font-bold text-base">
               <Cloud className="h-6 w-6" />
-              <span>Google Drive Cloud Sync</span>
+              <h2 id={titleId}>Google Drive Cloud Sync</h2>
             </div>
-            <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+            <button ref={closeRef} type="button" aria-label="Close cloud backup" onClick={dismiss} className="rounded-lg p-1.5 transition-colors">
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {/* Content Body */}
           <div className="mt-5 space-y-4">
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Protect your custom recipes, meal plans, and bookmarks across devices. Data is stored privately in a dedicated backup file inside <strong className="text-white">your own Google Drive</strong>.
+            <p className="text-xs leading-relaxed">
+              Protect your custom recipes, meal plans, and bookmarks across devices. Data is stored privately in a dedicated backup file inside <strong >your own Google Drive</strong>.
             </p>
 
-            <div className="flex items-center gap-2 rounded-xl bg-slate-800/60 p-3 border border-slate-700/50 text-xs text-slate-300">
+            <div className="flex items-center gap-2 rounded-xl bg-slate-800/60 p-3 border border-slate-700/50 text-xs">
               <ShieldCheck className="h-5 w-5 text-culinary-400 shrink-0" />
-              <span>Uses restricted <code className="text-culinary-400 font-mono">drive.file</code> scope—Dinerforged can only access files it creates.</span>
+              <span>Uses restricted <code className="text-culinary-400 font-mono">drive.file</code> scope—Dinerforged may access files it creates or that you explicitly authorize it to use.</span>
             </div>
 
             {statusMessage && (
-              <div className={`flex items-center gap-2 rounded-xl p-3 text-xs font-medium ${
+              <div role={statusMessage.type === 'error' ? 'alert' : 'status'} className={`flex items-center gap-2 rounded-xl p-3 text-xs font-medium ${
                 statusMessage.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' :
                 statusMessage.type === 'error' ? 'bg-red-500/10 text-red-400 border border-red-500/30' :
                 'bg-sky-500/10 text-sky-400 border border-sky-500/30'
@@ -171,7 +224,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose,
             </div>
           </div>
         </div>
-      </div>
+      </dialog>
 
       {/* Render Legal Modals if requested */}
       {activeLegalModal && (

@@ -1,0 +1,36 @@
+/* Original ink, warding geometry, and embers. The animated layers stay behind the app. */
+#root .df-route-main:has(.df-atmosphere)::before,
+#root .df-route-main:has(.df-atmosphere)::after { display:none; }
+.df-atmosphere {
+  position:absolute;inset:0 0 auto;z-index:-1;pointer-events:none;overflow:hidden;
+  height:clamp(260px,48vw,430px);
+  background:
+    radial-gradient(ellipse at 84% 22%,color-mix(in srgb,var(--df-haze) 82%,transparent),transparent 69%),
+    linear-gradient(148deg,color-mix(in srgb,var(--df-spark) 8%,transparent),transparent 49%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%);
+}
+.df-atmosphere-art{
+  position:absolute;inset:0 0 auto auto;width:min(1160px,104%);height:auto;
+  opacity:.68;
+}
+html.dark .df-atmosphere-art{opacity:.95;}
+.df-domain-turn{transform-origin:793px 166px;}
+.df-domain-trace{
+  position:absolute;top:32%;right:11%;width:41%;height:1px;opacity:0;
+  transform:rotate(-15deg);transform-origin:right;
+  background:linear-gradient(90deg,transparent,var(--df-energy) 56%,var(--df-ember) 72%,transparent);
+}
+@media (max-width:640px){
+  .df-atmosphere{height:282px;}
+  .df-atmosphere-art{width:max(580px,100%);right:-82px;top:-1rem;opacity:.56;}
+  html.dark .df-atmosphere-art{opacity:.77;}
+}
+@media (prefers-reduced-motion:no-preference){
+  .df-domain-turn{animation:df-domain-unseal 6.4s cubic-bezier(.22,.72,.29,1) both;}
+  .df-domain-embers{animation:df-domain-embers 7.2s ease-in-out 2;}
+  .df-domain-trace{animation:df-domain-trace 2.15s cubic-bezier(.16,.71,.26,1) .18s both;}
+  @keyframes df-domain-unseal{from{transform:rotate(-22deg) scale(.94);opacity:.45;}to{transform:none;opacity:1;}}
+  @keyframes df-domain-embers{0%,100%{transform:translate3d(0,0,0);opacity:.76;}50%{transform:translate3d(-7px,-4px,0);opacity:1;}}
+  @keyframes df-domain-trace{0%{transform:translate3d(-42px,13px,0) rotate(-15deg) scaleX(.26);opacity:0;}33%{opacity:.67;}100%{transform:rotate(-15deg) scaleX(1);opacity:0;}}
+}
+@media print{.df-atmosphere{display:none;}}

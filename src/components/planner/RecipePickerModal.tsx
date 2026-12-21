@@ -1,7 +1,9 @@
+import { fallbackRecipeCover, recipeCover } from '../../utils/recipeCover';
 import React, { useState } from 'react';
 import { X, Search, Utensils, Plus } from 'lucide-react';
 import { Recipe } from '../../types';
 import { recipes as seedRecipes } from '../../data/recipes';
+import { availableRecipes } from '../../utils/mealPlannerState';
 import { useAppStore } from '../../store/useAppStore';
 
 interface RecipePickerModalProps {
@@ -20,11 +22,12 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
   mealTypeLabel,
 }) => {
   const customRecipes = useAppStore((state) => state.customRecipes);
+  const deletedIds = useAppStore((state) => state.deletedRecipeIds);
   const [search, setSearch] = useState('');
 
   if (!isOpen) return null;
 
-  const allRecipes = [...customRecipes, ...seedRecipes];
+  const allRecipes = availableRecipes(customRecipes, seedRecipes, deletedIds);
   const filtered = allRecipes.filter(
     (r) =>
       r.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -66,19 +69,20 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
         {/* Recipe Selection List */}
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
           {filtered.map((recipe) => (
-            <div
+            <button
+              type="button"
               key={recipe.id}
               onClick={() => {
                 onSelectRecipe(recipe);
                 onClose();
               }}
-              className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+              className="flex w-full items-center justify-between p-3 text-left rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-lg bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                   <img
-                    src={recipe.imageUrl || 'https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=800&q=80'}
-                    alt={recipe.title}
+                    src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover}
+                    alt=""
                     className="h-full w-full object-cover"
                   />
                 </div>
@@ -91,8 +95,8 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
                   </span>
                 </div>
               </div>
-              <Plus className="h-4 w-4 text-culinary-600 dark:text-culinary-400" />
-            </div>
+              <Plus className="h-4 w-4 text-culinary-600 dark:text-culinary-400" aria-hidden="true" />
+            </button>
           ))}
         </div>
       </div>

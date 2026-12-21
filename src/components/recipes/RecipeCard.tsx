@@ -1,3 +1,4 @@
+import { fallbackRecipeCover, recipeCover } from '../../utils/recipeCover';
 import React from 'react';
 import './recipe-archive.css';
 import { Bookmark, Clock, Flame, Edit, Trash2, ChefHat } from 'lucide-react';
@@ -16,7 +17,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
   const isBookmarked = savedRecipeIds.includes(recipe.id);
 
   // Resolve cover image from imageUrl string fallback
-  const coverImage = recipe.imageUrl || 'https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=800&q=80';
+  const coverImage = recipeCover(recipe.imageUrl);
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -50,6 +51,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
       <div className="df-recipe-media relative w-full overflow-hidden">
         <img
           src={coverImage}
+          onError={fallbackRecipeCover}
           alt=""
           className="h-full w-full object-cover"
           loading="lazy"

@@ -1,5 +1,4 @@
 // src/services/googleDriveSync.ts
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const BACKUP_FILENAME = 'dinerforged-backup.json';
 
@@ -20,69 +19,66 @@ export function initGoogleTokenClient(clientId: string, callback: (token: string
   });
 }
 
-// Upload/Backup App State to Google Drive
-export async function uploadBackupToDrive(appStateData: object, accessToken: string) {
-  const metadata = {
-    name: BACKUP_FILENAME,
-    mimeType: 'application/json',
-  };
+const maxSize = 5 * 1024 * 1024;
 
-  // Check if file already exists to overwrite or create new
-  const searchRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=name='${BACKUP_FILENAME}' and trashed=false`,
-    {
-      headers: new Headers({ Authorization: `Bearer ${accessToken}` }),
-    }
-  );
-  const searchData = await searchRes.json();
-  const existingFileId = searchData.files?.[0]?.id;
+const authHeaders = (token: string) => ({ Authorization: 'Bearer ' + token });
 
-  const fileContent = JSON.stringify(appStateData, null, 2);
-  const form = new FormData();
-  form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-  form.append('file', new Blob([fileContent], { type: 'application/json' }));
-
-  const endpoint = existingFileId
-    ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart`
-    : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
-
-  const method = existingFileId ? 'PATCH' : 'POST';
-
-  const response = await fetch(endpoint, {
-    method,
-    headers: new Headers({ Authorization: `Bearer ${accessToken}` }),
-    body: form,
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to upload backup to Google Drive.');
+async function findBackup(token: string, signal?: AbortSignal): Promise<string | null> {
+  const url = new URL('https://www.googleapis.com/drive/v3/files');
+  url.search = new URLSearchParams({
+    q: `name='${BACKUP_FILENAME}' and mimeType='application/json' and trashed=false`,
+    spaces: 'drive',
+    fields: 'files(id),nextPageToken',
+    orderBy: 'modifiedTime desc',
+    pageSize: '1',
+  }).toString();
+  const response = await fetch(url, { headers: authHeaders(token), signal });
+  if (!response.ok) throw new Error('Unable to find your DinerForged backup in Drive.');
+  const data = await response.json();
+  if (!Array.isArray(data?.files)) throw new Error('Drive did not return a valid backup list.');
+  const id = data.files[0]?.id;
+  if (data.files.length > 0 && (typeof id !== 'string' || !id)) {
+    throw new Error('Drive did not return a usable backup reference.');
   }
-
-  return response.json();
+  return id || null;
 }
 
-// Download/Restore App State from Google Drive
-export async function downloadBackupFromDrive(accessToken: string): Promise<any | null> {
-  const searchRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=name='${BACKUP_FILENAME}' and trashed=false`,
-    {
-      headers: new Headers({ Authorization: `Bearer ${accessToken}` }),
-    }
-  );
-  const searchData = await searchRes.json();
+export async function uploadBackupToDrive(appStateData: object, accessToken: string, signal?: AbortSignal) {
+  const content = new Blob([JSON.stringify(appStateData)], { type: 'application/json' });
+  if (content.size > maxSize) throw new Error('This backup is too large for Drive upload.');
 
-  if (!searchData.files || searchData.files.length === 0) {
-    return null;
-  }
-
-  const fileId = searchData.files[0].id;
-  const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-    headers: new Headers({ Authorization: `Bearer ${accessToken}` }),
+  const fileId = await findBackup(accessToken, signal);
+  const boundary = 'df-' + crypto.randomUUID();
+  const meta = JSON.stringify({ name: BACKUP_FILENAME, mimeType: 'application/json' });
+  // Drive API v3 uploadType=multipart expects multipart/related, metadata first.
+  const body = new Blob([
+    '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n',
+    '--' + boundary + '\r\nContent-Type: application/json\r\n\r\n',
+    content,
+    '\r\n--' + boundary + '--\r\n',
+  ]);
+  const endpoint = 'https://www.googleapis.com/upload/drive/v3/files' +
+    (fileId ? '/' + encodeURIComponent(fileId) : '') + '?uploadType=multipart&fields=id';
+  const response = await fetch(endpoint, {
+    method: fileId ? 'PATCH' : 'POST',
+    headers: { ...authHeaders(accessToken), 'Content-Type': 'multipart/related; boundary=' + boundary },
+    body,
+    signal,
   });
+  if (!response.ok) throw new Error('Unable to save the DinerForged backup to Drive.');
+}
 
-  if (!fileRes.ok) {
-    throw new Error('Failed to download backup from Google Drive.');
-  }
-
-  return fileRes.json();
+export async function downloadBackupFromDrive(accessToken: string, signal?: AbortSignal): Promise<unknown> {
+  const fileId = await findBackup(accessToken, signal);
+  if (!fileId) return null;
+  const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', {
+    headers: authHeaders(accessToken),
+    signal,
+  });
+  if (!response.ok) throw new Error('Unable to download the DinerForged backup.');
+  if (Number(response.headers.get('content-length')) > maxSize) throw new Error('This backup is too large to restore.');
+  const file = await response.blob();
+  if (file.size > maxSize) throw new Error('This backup is too large to restore.');
+  try { return JSON.parse(await file.text()); }
+  catch { throw new Error('The DinerForged backup is not valid JSON.'); }
 }

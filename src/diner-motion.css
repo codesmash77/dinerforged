@@ -1,0 +1,97 @@
+/* The motion vocabulary is deliberately small: ink reveal, settle, ember. */
+:root {
+  --df-move-out: cubic-bezier(.22,.72,.28,1);
+  --df-move-away: cubic-bezier(.42,0,.58,1);
+  --df-move-quick: 145ms;
+  --df-move-medium: 230ms;
+  --df-move-slow: 410ms;
+}
+
+/* Move only the heading, never the page or fixed descendants. A route
+   animation doesn't hide content for keyboard users or lock interaction. */
+@media (prefers-reduced-motion: no-preference) {
+  .df-route-stage[data-route-enter="true"] { animation:df-ink-appear 185ms var(--df-move-out); }
+  .df-route-stage[data-route-enter="true"] h1 { animation:df-title-settle var(--df-move-medium) var(--df-move-out); }
+  @keyframes df-ink-appear { from { opacity:.89; } to { opacity:1; } }
+  @keyframes df-title-settle { from { translate:0 4px; } to { translate:0 0; } }
+}
+
+.df-top-nav a::after {
+  transform-origin: left center;
+  transition: transform var(--df-move-medium) var(--df-move-out), opacity var(--df-move-quick) ease-out;
+}
+.df-top-nav a:not([aria-current="page"]):is(:hover,:focus-visible)::after { transform:scaleX(.46); opacity:.55; }
+.df-ember-dock .df-ember-tab { transition:color var(--df-move-quick) ease-out, background-color var(--df-move-quick) ease-out; }
+.df-ember-tab[aria-current="page"]::before {
+  transform-origin:center;
+  animation:df-dock-ink var(--df-move-medium) var(--df-move-out);
+}
+@keyframes df-dock-ink { from { transform:translateX(-50%) scaleX(.2); opacity:.35; } to { transform:translateX(-50%) scaleX(1); opacity:1; } }
+
+/* Browsers with discrete display/overlay transitions can fade the mounted
+   drawer out after native close; don't hold focus or delay the close event. */
+@supports (transition-behavior: allow-discrete) {
+  .df-drawer {
+    opacity:0;
+    translate:14px 0;
+    pointer-events:none;
+    transition: opacity 150ms var(--df-move-away), translate 180ms var(--df-move-away), display 180ms allow-discrete, overlay 180ms allow-discrete;
+  }
+  .df-drawer[open] {
+    animation:none;
+    opacity:1;
+    translate:0 0;
+    pointer-events:auto;
+    transition-duration:var(--df-move-medium);
+    transition-timing-function:var(--df-move-out);
+  }
+  .df-drawer::backdrop {
+    opacity:0;
+    transition: opacity 170ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete;
+  }
+  .df-drawer[open]::backdrop { opacity:1; }
+  @starting-style {
+    .df-drawer[open] { opacity:0; translate:14px 0; }
+    .df-drawer[open]::backdrop { opacity:0; }
+  }
+}
+
+/* Existing planner, custom-recipe and reference overlays also get a subtle
+   entrance. The timer uses its own controls, never this full-screen shell. */
+#root .fixed.inset-0.z-50.backdrop-blur-sm { backdrop-filter:none; }
+@media (prefers-reduced-motion: no-preference) {
+  #root .fixed.inset-0.z-50.backdrop-blur-sm { animation:df-overlay-veil var(--df-move-quick) ease-out; }
+  #root .fixed.inset-0.z-50.backdrop-blur-sm > :first-child { animation:df-overlay-settle var(--df-move-medium) var(--df-move-out); }
+}
+
+/* Native dialogs retain their existing focus and Escape behavior. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.df-legal-dialog,.df-recipe-details)[open] { animation:df-overlay-settle var(--df-move-medium) var(--df-move-out); }
+  :is(.df-legal-dialog,.df-recipe-details)[open]::backdrop { animation:df-overlay-veil 185ms ease-out; }
+}
+:is(.df-drawer,.df-legal-dialog,.df-recipe-details)::backdrop { backdrop-filter:none; }
+@keyframes df-overlay-settle { from { translate:0 7px; opacity:.68; } to { translate:0 0; opacity:1; } }
+@keyframes df-overlay-veil { from { opacity:0; } to { opacity:1; } }
+
+/* Static by default: no repeated redraws while someone reads or cooks. */
+#root main.df-route-main::after { animation:none; }
+.df-colophon .df-seal-orbit { animation:none; transition:transform 1000ms var(--df-move-out); }
+.df-colophon .df-seal-ember { animation:none; transition:opacity 440ms ease-out, transform 650ms var(--df-move-out); transform-origin:53px 15px; opacity:.55; }
+.df-colophon:is(:hover,:focus-within) .df-seal-orbit { transform:rotate(30deg); }
+.df-colophon:is(:hover,:focus-within) .df-seal-ember { transform:scale(1.18); opacity:1; }
+.df-header .df-mark-flare { animation:none; transition:opacity var(--df-move-slow) ease-out; opacity:.72; }
+.df-header .df-brand:is(:hover,:focus-visible) .df-mark-flare { opacity:1; }
+.df-recipe-card .df-recipe-media img { transition:transform var(--df-move-slow) var(--df-move-out); }
+@media (hover:hover) {
+  .df-recipe-card:hover .df-recipe-media img { transform:scale(1.028); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root main.df-route-main::after,.df-route-stage,.df-route-stage h1,.df-ember-tab::before,
+  :is(.df-drawer,.df-legal-dialog,.df-recipe-details),:is(.df-drawer,.df-legal-dialog,.df-recipe-details)::backdrop {
+    animation:none !important;
+    transition:none !important;
+  }
+  .df-drawer[open],.df-colophon:is(:hover,:focus-within) .df-seal-ember { translate:none; transform:none; }
+  .df-colophon:is(:hover,:focus-within) .df-seal-orbit,.df-recipe-card:hover .df-recipe-media img { transform:none; }
+}

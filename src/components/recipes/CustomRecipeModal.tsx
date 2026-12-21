@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Image as ImageIcon, Upload } from 'lucide-react';
 import { Recipe, Ingredient, InstructionStep, MeasurementUnit, IngredientCategory } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { RecipeNutritionBadge } from './RecipeNutritionBadge';
+import { RecipeDraftImport } from './RecipeDraftImport';
 
 interface CustomRecipeModalProps {
   isOpen: boolean;
@@ -196,19 +198,30 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
     resetForm();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 my-8">
         <div className="flex items-center justify-between border-b pb-4 dark:border-slate-800">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">
             {recipeToEdit ? 'Edit / Inspect Recipe' : 'Create Custom Recipe'}
           </h2>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <button type="button" aria-label="Close custom recipe" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-6 max-h-[75vh] overflow-y-auto pr-2">
+
+          {!recipeToEdit && <RecipeDraftImport units={MEASUREMENT_UNITS} categories={INGREDIENT_CATEGORIES} apply={draft => {
+            setTitle(draft.title);
+            setCuisine(draft.cuisine);
+            setPrepTime(draft.prepTime);
+            setCookTime(draft.cookTime);
+            setBaseServings(draft.servings);
+            setDifficulty(draft.difficulty);
+            setIngredients(draft.ingredients.map((ingredient, index) => ({ ...ingredient, id: `import-ingredient-${index}` })));
+            setInstructions(draft.instructions.map((text, index) => ({ id: `import-step-${index}`, text })));
+          }} />}
 
           {/* Live Nutrition Estimator Preview */}
           {ingredients.length > 0 && (
@@ -463,6 +476,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

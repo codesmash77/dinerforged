@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Recipe, WeeklyPlan, Technique, Utensil } from '../types';
+import { refreshPlannedRecipe } from '../utils/mealPlannerState';
 
 interface AppState {
   darkMode: boolean;
@@ -57,8 +58,9 @@ export const useAppStore = create<AppState>()(
       updateCustomRecipe: (id, updatedFields) =>
         set((state) => ({
           customRecipes: (state.customRecipes || []).map((r) =>
-            r.id === id ? { ...r, ...updatedFields } : r
+            r.id === id ? { ...r, ...updatedFields, id } : r
           ),
+          weeklyPlan: refreshPlannedRecipe(state.weeklyPlan, id, updatedFields),
         })),
 
       deleteCustomRecipe: (id) =>

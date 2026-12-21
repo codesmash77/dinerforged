@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Dices, Check, Sparkles } from 'lucide-react';
 import { Recipe } from '../../types';
 import { recipes as seedRecipes } from '../../data/recipes';
+import { availableRecipes, matchPantry } from '../../utils/mealPlannerState';
 import { useAppStore } from '../../store/useAppStore';
 
 interface PantryRouletteModalProps {
@@ -17,34 +18,14 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
 }) => {
   const customRecipes = useAppStore((state) => state.customRecipes);
   const [pantryInput, setPantryInput] = useState('');
-  const [matchedResults, setMatchedResults] = useState<{ recipe: Recipe; matchPct: number; matchedItems: string[] }[]>([]);
+  const deletedIds = useAppStore((state) => state.deletedRecipeIds);
+  const [submittedPantry, setSubmittedPantry] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleMatch = () => {
-    const available = pantryInput
-      .toLowerCase()
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-
-    if (available.length === 0) return;
-
-    const allRecipes = [...customRecipes, ...seedRecipes];
-
-    const results = allRecipes.map((recipe) => {
-      const recipeIngs = recipe.ingredients.map((i) => i.name.toLowerCase());
-      const matched = recipeIngs.filter((ing) =>
-        available.some((avail) => ing.includes(avail) || avail.includes(ing))
-      );
-
-      const matchPct = Math.round((matched.length / recipeIngs.length) * 100);
-      return { recipe, matchPct, matchedItems: matched };
-    });
-
-    results.sort((a, b) => b.matchPct - a.matchPct);
-    setMatchedResults(results);
-  };
+  const matchedResults = submittedPantry === null
+    ? []
+    : matchPantry(submittedPantry, availableRecipes(customRecipes, seedRecipes, deletedIds));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
@@ -56,7 +37,7 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
               Pantry Roulette — What Can I Cook Right Now?
             </h2>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <button type="button" aria-label="Close Pantry Roulette" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -67,6 +48,7 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
               Enter Available Fridge & Pantry Items (comma separated)
             </label>
             <textarea
+              aria-label="Available pantry ingredients"
               rows={2}
               value={pantryInput}
               onChange={(e) => setPantryInput(e.target.value)}
@@ -76,23 +58,29 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
           </div>
 
           <button
-            onClick={handleMatch}
+            type="button"
+            onClick={() => setSubmittedPantry(pantryInput)}
+            disabled={!pantryInput.trim()}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-culinary-500 py-2.5 text-sm font-semibold text-slate-950 hover:bg-culinary-400 transition-colors"
           >
             <Sparkles className="h-4 w-4" /> Calculate Recipe Matches
           </button>
 
+          {submittedPantry !== null && !matchedResults.length && (
+            <p role="status" className="text-sm text-slate-600 dark:text-slate-300">No ingredient matches yet. Try full ingredient names separated by commas.</p>
+          )}
           {/* Results List */}
           {matchedResults.length > 0 && (
             <div className="max-h-64 overflow-y-auto space-y-2 pt-2 border-t dark:border-slate-800">
               {matchedResults.map(({ recipe, matchPct, matchedItems }) => (
-                <div
+                <button
+                  type="button"
                   key={recipe.id}
                   onClick={() => {
                     onSelectRecipe(recipe);
                     onClose();
                   }}
-                  className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                  className="flex w-full items-center justify-between p-3 text-left rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -105,8 +93,8 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
                       Matched: {matchedItems.join(', ') || 'None'}
                     </span>
                   </div>
-                  <Check className="h-4 w-4 text-emerald-500" />
-                </div>
+                  <Check className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                </button>
               ))}
             </div>
           )}

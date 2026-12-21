@@ -13,7 +13,7 @@ The current interface uses an original ink-and-sigil design, with persisted ligh
 - **Find and collect recipes.** Search the library, save favourites, and create or edit your own recipes. Serving scaling treats seasonings and leaveners differently from base ingredients.
 - **Plan a week.** Assign recipes to meals, compare ingredient reuse, and use pantry matching to find ideas for ingredients you already have.
 - **Shop from one list.** Review ingredients generated from your plan, add manual items, check them off, and copy or export the list.
-- **Cook from the browser.** Follow recipe steps, browse technique guides, or open the quick kitchen timer. The timer stays available as you move between pages in the same tab. Browser speech and sound support varies.
+- **Cook from the browser.** Follow recipe steps, browse technique guides, or open the quick kitchen timer. Drag its grip, use the arrow keys, or use its move controls; placement is remembered on this device. The timer stays available as you move between pages in the same tab. Browser speech and sound support varies.
 - **Install as a PWA.** The app stores core planning data in your browser. Offline features work after the app has loaded; live AI and optional external integrations require network access and configuration.
 
 ## Development
@@ -28,7 +28,7 @@ node --test tests/*.test.mjs
 npm run build
 ```
 
-Vite serves the frontend; use `npm run dev:netlify` to exercise the Netlify functions. Configure provider credentials locally or in Netlify, never in browser code or Git. The AI Chef and recipe image import depend on provider configuration; optional Google Drive backup depends on OAuth configuration.
+Vite serves the frontend; use `npm run dev:netlify` to exercise the Netlify functions. Configure OPENROUTER_API_KEY locally or in Netlify, never in browser code or Git. AI Chef and photo/text recipe import use the rate-limited OpenRouter free router; online availability depends on provider configuration and quota. AI Chef offers local suggestions when offline, and recipe drafts are always editable before saving. Optional Google Drive backup depends on OAuth configuration.
 
 ## Structure
 
