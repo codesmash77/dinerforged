@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { Cloud, Upload, Download, CheckCircle2, AlertCircle, X, ShieldCheck } from 'lucide-react';
-import { initGoogleTokenClient, uploadBackupToDrive, downloadBackupFromDrive } from '../../services/googleDriveSync';
+import { initGoogleTokenClient, loadGoogleIdentity, uploadBackupToDrive, downloadBackupFromDrive } from '../../services/googleDriveSync';
 import { LegalModal } from './LegalModal';
 import { useAppStore } from '../../store/useAppStore';
 import { makeCloudSnapshot, replaceCloudWorkspace } from '../../utils/cloudBackup';
@@ -32,24 +32,29 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
   const [tokenClient, setTokenClient] = useState<any>(null);
   const [activeLegalModal, setActiveLegalModal] = useState<'privacy' | 'terms' | null>(null);
 
-  const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const [identityState, setIdentityState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [identityAttempt, setIdentityAttempt] = useState(0);
 
   useEffect(() => {
+    if (!isOpen || accessToken || !clientId) return;
     let active = true;
-    if (isOpen && window.google) {
-      try {
-        const client = initGoogleTokenClient(GOOGLE_CLIENT_ID, (token) => {
-          if (!active) return;
-          setAccessToken(token);
-          setStatusMessage({ text: 'Connected to Google Drive successfully!', type: 'success' });
-        });
-        setTokenClient(client);
-      } catch (e) {
-        console.error('Error initializing Google client:', e);
-      }
-    }
+    setTokenClient(null);
+    setIdentityState('loading');
+    void loadGoogleIdentity().then(() => {
+      if (!active) return;
+      const client = initGoogleTokenClient(clientId, token => {
+        if (!active) return;
+        setAccessToken(token);
+        setStatusMessage({ text: 'Connected to Google Drive successfully!', type: 'success' });
+      });
+      setTokenClient(client);
+      setIdentityState('ready');
+    }).catch(() => {
+      if (active) setIdentityState('failed');
+    });
     return () => { active = false; };
-  }, [isOpen]);
+  }, [isOpen, accessToken, clientId, identityAttempt]);
 
   if (!isOpen) return null;
 
@@ -62,7 +67,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
 
   const handleAuthenticate = () => {
     if (tokenClient) {
-      tokenClient.requestAccessToken();
+      try { tokenClient.requestAccessToken(); }
+      catch { setStatusMessage({ text: 'Could not open Google Drive. Check your browser settings and try again.', type: 'error' }); }
     } else {
       setStatusMessage({ text: 'Google API script still loading. Please try again in a moment.', type: 'error' });
     }
@@ -182,13 +188,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
               </div>
             )}
 
-            {!accessToken ? (
+            {!clientId ? (
+              <p role="status" className="text-sm">Google Drive backup is not configured for this deployment. Your workspace remains in this browser.</p>
+            ) : !accessToken ? (
               <button
-                onClick={handleAuthenticate}
+                type="button"
+                disabled={identityState === 'loading'}
+                onClick={identityState === 'failed' ? () => setIdentityAttempt(value => value + 1) : handleAuthenticate}
                 className="w-full flex items-center justify-center gap-2 rounded-xl bg-culinary-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-culinary-400 transition-colors shadow-lg"
               >
                 <Cloud className="h-4 w-4" />
-                <span>Connect Google Drive</span>
+                <span>{identityState === 'loading' ? 'Loading Google Drive…' : identityState === 'failed' ? 'Retry Google Drive connection' : 'Connect Google Drive'}</span>
               </button>
             ) : (
               <div className="grid grid-cols-2 gap-3 pt-2">

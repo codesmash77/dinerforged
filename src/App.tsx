@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Navbar } from './components/layout/Navbar';
 import { MobileNav } from './components/layout/MobileNav';
@@ -7,16 +7,17 @@ import { OfflineBanner } from './components/common/OfflineBanner';
 import { RecipesPage } from './pages/RecipesPage';
 import { MealPlannerPage } from './pages/MealPlannerPage';
 import { ShoppingListPage } from './pages/ShoppingListPage';
-import { TechniquesPage } from './pages/TechniquesPage';
-import { AIChefPage } from './pages/AIChefPage';
 import { FavoritesPage } from './pages/FavoritesPage';
-import { GlobalSearchPage } from './pages/GlobalSearchPage';
 import { LegalPage } from './pages/LegalPage';
 import { useTheme } from './hooks/useTheme';
 import { IOSInstallPrompt } from './components/pwa/IOSInstallPrompt';
 import { SmartKitchenAssistant } from './components/timers/SmartKitchenAssistant';
 import './diner-motion.css';
 import { DinerAtmosphere } from './components/layout/DinerAtmosphere';
+
+const TechniquesPage = lazy(() => import('./pages/TechniquesPage').then(module => ({ default: module.TechniquesPage })));
+const AIChefPage = lazy(() => import('./pages/AIChefPage').then(module => ({ default: module.AIChefPage })));
+const GlobalSearchPage = lazy(() => import('./pages/GlobalSearchPage').then(module => ({ default: module.GlobalSearchPage })));
 
 // Only pathname changes receive a short entrance. Input, filtering, and search
 // parameter changes stay in place; the header, footer, dock and timer never remount.
@@ -27,6 +28,7 @@ function DinerRoutes() {
   useLayoutEffect(() => { previous.current = pathname; }, [pathname]);
   return (
     <div key={pathname} className="df-route-stage" data-route-enter={changed || undefined}>
+        <Suspense fallback={<p role="status" className="mx-auto max-w-7xl px-4 py-7 text-sm">Opening kitchen page…</p>}>
           <Routes>
             <Route path="/" element={<RecipesPage />} />
             <Route path="/explore" element={<GlobalSearchPage />} />
@@ -38,6 +40,7 @@ function DinerRoutes() {
             <Route path="/legal" element={<LegalPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+        </Suspense>
     </div>
   );
 }

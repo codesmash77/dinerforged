@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { structuredRecipe } from '../../../shared/structuredRecipe';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { Ingredient, IngredientCategory, MeasurementUnit } from '../../types';
 
@@ -96,7 +97,20 @@ export function RecipeDraftImport({ apply, units, categories }: {
   useEffect(() => () => { const previous = active.current; active.current = null; previous?.abort(); }, []);
 
   async function request() {
-    if (active.current || !online) return;
+    if (active.current) return;
+    const text = rawText.trim();
+    if (kind === 'text' && text.length >= 20 && text.length <= MAX_TEXT) {
+      const local = structuredRecipe(text);
+      if (local) {
+        setError('');
+        setDraft(parseDraft({ recipe: local }, units, categories));
+        return;
+      }
+    }
+    if (!online) {
+      setError('Offline: include a title, an Ingredients heading with measured items, and an Instructions heading with steps.');
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -104,7 +118,6 @@ export function RecipeDraftImport({ apply, units, categories }: {
     setDraft(null);
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const text = rawText.trim();
       const body = kind === 'photo'
         ? photo ? { imageBase64: await photoDataUrl(photo) } : undefined
         : text.length >= 20 && text.length <= MAX_TEXT ? { rawText: text } : undefined;
@@ -144,8 +157,8 @@ export function RecipeDraftImport({ apply, units, categories }: {
       setExpanded(!expanded);
     }}>Import from text or photo</button>
     {expanded && <div className="mt-3 space-y-3">
-      <p className="text-sm">Choosing Extract a draft sends only the selected text or photo to the AI provider. Review and edit the result before saving. Do not include personal information.</p>
-      {!online && <p role="status" className="text-sm">Offline: extraction needs an internet connection. Enter your recipe manually below.</p>}
+      <p className="text-sm">A title, measured ingredients and instructions can be read in this browser. Other text and photos are sent to the AI provider only when you choose Extract a draft. Review and edit the result before saving. Do not include personal information.</p>
+      {!online && <p role="status" className="text-sm">Offline: structured text works here. Photos and free-form text need an internet connection.</p>}
       <fieldset disabled={pending} className="min-w-0 space-y-2">
         <legend className="text-sm font-semibold">Import source</legend>
         <div className="flex flex-wrap gap-3">
@@ -156,7 +169,7 @@ export function RecipeDraftImport({ apply, units, categories }: {
           ? <label className="block text-sm">Recipe text to extract<textarea rows={4} maxLength={MAX_TEXT} value={rawText} onChange={event => { setRawText(event.target.value); setDraft(null); setError(''); }} className="mt-1 w-full rounded border border-slate-300 p-2 dark:bg-slate-800" /></label>
           : <label className="block text-sm">Recipe photo to extract (JPG, PNG, WebP; up to 3 MB)<input type="file" accept={MIME_TYPES.join(',')} onChange={event => { setPhoto(event.target.files?.[0] ?? null); setDraft(null); setError(''); }} className="mt-1 block max-w-full" /></label>}
       </fieldset>
-      <button type="button" disabled={pending || !online} onClick={() => void request()} className="rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
+      <button type="button" disabled={pending || (!online && kind === 'photo')} onClick={() => void request()} className="rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
         {pending ? 'Extracting draft…' : 'Extract a draft'}
       </button>
       {pending && <p role="status" className="sr-only">Extracting recipe draft.</p>}

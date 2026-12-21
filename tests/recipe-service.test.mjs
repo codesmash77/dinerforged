@@ -6,11 +6,15 @@ import { fileURLToPath } from 'node:url';
 async function handler(name) {
   const entry = fileURLToPath(new URL('../netlify/functions/' + name + '.ts', import.meta.url));
   const compiler = await build({ entryPoints:[entry], bundle:true, write:false, format:'esm', platform:'node' });
-  return (await import('data:text/javascript,' + encodeURIComponent(compiler.outputFiles[0].text))).handler;
+  return (await import('data:text/javascript,' + encodeURIComponent(compiler.outputFiles[0].text))).default;
 }
 const parse = await handler('parse-recipe');
 const chef = await handler('ai-chef');
-const event = (body, httpMethod = 'POST') => ({ body:JSON.stringify(body), httpMethod });
+const event = (body, method = 'POST', headers = {}) => new Request('http://local/recipe', {
+  method,
+  ...(method === 'POST' ? { body:typeof body === 'string' ? body : JSON.stringify(body) } : {}),
+  headers: { 'Content-Type':'application/json', ...headers },
+});
 
 async function mocked(testContext, handlerUnderTest, payload, response) {
   testContext.mock.method(globalThis,'fetch', async (url, request) => {
@@ -28,11 +32,11 @@ async function mocked(testContext, handlerUnderTest, payload, response) {
 
 test('recipe service rejects malformed, double, oversized or unsafe input without calling provider', async t => {
   const f=t.mock.method(globalThis,'fetch',()=>{throw Error('no provider call expected')});
-  assert.equal((await parse({httpMethod:'POST',body:'not-json'})).statusCode,400);
-  assert.equal((await parse(event({imageBase64:'data:image/png;base64,YWJj',rawText:'demo'}))).statusCode,400);
-  assert.equal((await parse(event({imageBase64:'https://example.com/image.png'}))).statusCode,400);
-  assert.equal((await parse(event({rawText:'a'.repeat(12_001)}))).statusCode,413);
-  assert.equal((await parse(event({},'GET'))).statusCode,405);
+  assert.equal((await parse(event('not-json'))).status,400);
+  assert.equal((await parse(event({imageBase64:'data:image/png;base64,YWJj',rawText:'demo'}))).status,400);
+  assert.equal((await parse(event({imageBase64:'https://example.com/image.png'}))).status,400);
+  assert.equal((await parse(event({rawText:'a'.repeat(12_001)}))).status,413);
+  assert.equal((await parse(event({},'GET'))).status,405);
   assert.equal(f.mock.callCount(),0);
 });
 
@@ -40,19 +44,38 @@ test('recipe service returns a validated draft for normal fenced JSON', async t 
   const draft={title:'Demo lentils',ingredients:[{name:'lentils',amount:1,unit:'cup'}],instructions:['Rinse the lentils.']};
   const response=Response.json({choices:[{message:{content:'```json\n'+JSON.stringify(draft)+'\n```'}}]});
   const out=await mocked(t,parse,{rawText:'demo recipe'},response);
-  assert.equal(out.statusCode,200);
-  assert.deepEqual(JSON.parse(out.body),{recipe:draft});
+  assert.equal(out.status,200);
+  assert.deepEqual(await out.json(),{recipe:draft});
 });
 
 test('upstream throttling is explicit and does not expose provider errors', async t => {
   const response=Response.json({error:{message:'untrusted provider detail'}},{status:429});
   const out=await mocked(t,parse,{rawText:'rice'},response);
-  assert.equal(out.statusCode,429);
-  assert.doesNotMatch(out.body,/provider detail/);
+  assert.equal(out.status,429);
+  assert.doesNotMatch(await out.text(),/provider detail/);
 });
 
 test('AI Chef returns 502 for an empty reply so the UI can switch to local guidance', async t => {
   const out=await mocked(t,chef,{prompt:'How do I store rice?'},Response.json({choices:[{message:{content:''}}]}));
-  assert.equal(out.statusCode,502);
-  assert.equal((await chef(event({prompt:'  '}))).statusCode,400);
+  assert.equal(out.status,502);
+  assert.equal((await chef(event({prompt:'  '}))).status,400);
+});
+
+test('strict JSON boundaries reject unrelated browser requests without an upstream call', async t => {
+  const f=t.mock.method(globalThis,'fetch',()=>{throw Error('no provider call expected')});
+  assert.equal((await chef(event({prompt:'A sample question'},'POST',{'Sec-Fetch-Site':'cross-site'}))).status,403);
+  assert.equal((await chef(event({prompt:'A sample question'},'POST',{'Content-Type':'text/plain'}))).status,415);
+  assert.equal((await chef(event({prompt:'a'.repeat(24_001)}))).status,413);
+  assert.equal(f.mock.callCount(),0);
+});
+
+test('structured recipes do not depend on the AI provider',async t=>{
+  const f=t.mock.method(globalThis,'fetch',()=>{throw Error('no provider call expected')});
+  const out=await parse(event({rawText:'Demo lentils\nIngredients:\n- 1½ cups lentils\n- 2 cloves garlic\nDirections:\n1. Rinse the lentils.\n2. Cook with the garlic.'}));
+  assert.equal(out.status,200);
+  const data=await out.json();
+  assert.equal(data.source,'structured-text');
+  assert.deepEqual(data.recipe.ingredients.map(ingredient=>[ingredient.name,ingredient.amount,ingredient.unit]),[['lentils',1.5,'cup'],['garlic',2,'clove']]);
+  assert.deepEqual(data.recipe.instructions,['Rinse the lentils.','Cook with the garlic.']);
+  assert.equal(f.mock.callCount(),0);
 });

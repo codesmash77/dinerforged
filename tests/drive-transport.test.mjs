@@ -39,3 +39,14 @@ test('Drive list failure never creates a duplicate backup; invalid JSON is not r
     ? Response.json({files:[{id:'lookup'}]}) : new Response('not-json'));
   await assert.rejects(downloadBackupFromDrive('fixture'),/not valid JSON/);
 });
+
+test('Drive stops reading a backup stream over the size limit even without Content-Length',async t=>{
+  let canceled=false;
+  t.mock.method(globalThis,'fetch',async (url)=> new URL(url).pathname==='/drive/v3/files'
+    ? Response.json({files:[{id:'lookup'}]}) : new Response(new ReadableStream({
+      pull(controller){controller.enqueue(new Uint8Array(1024 * 1024));},
+      cancel(){canceled=true;},
+    })));
+  await assert.rejects(downloadBackupFromDrive('fixture'),/too large/);
+  assert.equal(canceled,true);
+});

@@ -28,7 +28,11 @@ node --test tests/*.test.mjs
 npm run build
 ```
 
-Vite serves the frontend; use `npm run dev:netlify` to exercise the Netlify functions. Configure OPENROUTER_API_KEY locally or in Netlify, never in browser code or Git. AI Chef and photo/text recipe import use the rate-limited OpenRouter free router; online availability depends on provider configuration and quota. AI Chef offers local suggestions when offline, and recipe drafts are always editable before saving. Optional Google Drive backup depends on OAuth configuration.
+Use Node.js 24 for the same build environment as Netlify. Vite serves the frontend. Install a maintained [Netlify CLI](https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/) separately if you need `npm run dev:netlify`; the CLI is not shipped or installed as an app dependency.
+
+Configure `OPENROUTER_API_KEY` on the server or in a private local environment, never in browser code or Git. AI Chef and unstructured recipe import use OpenRouter’s free router; online availability depends on provider configuration and quota. Netlify limits each IP per domain to 12 Chef requests and 5 extraction requests per minute. These are per-client limits, not a project-wide quota, authentication, or a billing guarantee. Monitor provider quota and leave paid models disabled.
+
+Clearly labelled recipe text works entirely in the browser: write the title on the first line, then an **Ingredients** heading with measured items, then **Instructions** or **Directions** with steps. Check and edit any draft before saving. Photos and free-form text need the online provider. Offline AI Chef substitutions are separate from recipe extraction. Optional Drive backup depends on a configured `VITE_GOOGLE_CLIENT_ID` and authorized origins. Google Identity loads on opening Cloud Backup, not on regular page loads.
 
 ## Structure
 
