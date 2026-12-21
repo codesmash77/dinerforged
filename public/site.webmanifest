@@ -1,16 +1,29 @@
 {
-"name": "Dinerforged - Culinary Science & Meal Planner",
-"short_name": "Dinerforged",
-"start_url": "/",
-"icons":
-[{
-    "src":"/android-chrome-192x192.png",
-    "sizes":"192x192","type":"image/png"},
-    {"src":"/android-chrome-512x512.png",
-    "sizes":"512x512","type":"image/png"
+  "name": "DinerForged",
+  "short_name": "DinerForged",
+  "description": "A local-first kitchen companion for planning, shopping, and cooking.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#181222",
+  "background_color": "#181222",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/forge-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
-],
-    "theme_color":"#ffffff",
-    "background_color":"#ffffff",
-    "display":"standalone"
+  ]
 }
