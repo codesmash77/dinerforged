@@ -10,6 +10,7 @@ interface RecipeCardProps {
 }
 
 export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit }) => {
+  const titleId = React.useId();
   const { savedRecipeIds, toggleSaveRecipe, deleteCustomRecipe } = useAppStore();
   const isBookmarked = savedRecipeIds.includes(recipe.id);
 
@@ -35,9 +36,15 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
 
   return (
     <div
-      onClick={() => onSelect(recipe)}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 cursor-pointer"
     >
+      <button
+        type="button"
+        aria-labelledby={titleId}
+        aria-haspopup="dialog"
+        onClick={() => onSelect(recipe)}
+        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-amber-400"
+      />
       {/* Recipe Header Image */}
       <div className="relative h-48 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
         <img
@@ -61,7 +68,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
         </div>
 
         {/* Bookmark & Actions */}
-        <div className="absolute top-3 right-3 flex items-center gap-1">
+        <div className="absolute top-3 right-3 z-20 flex items-center gap-1">
           {recipe.isCustom && (
             <>
               <button
@@ -83,6 +90,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           <button
             onClick={handleBookmark}
             aria-label="Bookmark Recipe"
+            aria-pressed={isBookmarked}
             className="rounded-full bg-slate-900/70 p-2 text-white hover:bg-slate-900 backdrop-blur-md transition-colors"
           >
             <Bookmark className={`h-4 w-4 ${isBookmarked ? 'fill-amber-400 text-amber-400' : ''}`} />
@@ -91,7 +99,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
 
         {/* Card Title Overlay */}
         <div className="absolute bottom-3 left-3 right-3">
-          <h3 className="text-lg font-bold text-white line-clamp-1 drop-shadow-sm">
+          <h3 id={titleId} className="text-lg font-bold text-white line-clamp-1 drop-shadow-sm">
             {recipe.title}
           </h3>
         </div>

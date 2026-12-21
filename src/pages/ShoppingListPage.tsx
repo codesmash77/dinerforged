@@ -1,35 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShoppingCart, CheckSquare, Square, Trash2, Printer, Copy, Check, Plus } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { aggregateRecipeIngredients } from '../utils/aggregator';
 import { Recipe } from '../types';
 
-interface CustomShoppingItem {
-  id: string;
-  name: string;
-  category: string;
-  amount: string;
-  unit: string;
-}
+import { combineShoppingItems, deleteCustomShoppingItem, readCustomShoppingItems, shoppingListText, type CustomShoppingItem } from '../utils/shoppingList';
 
 export const ShoppingListPage: React.FC = () => {
   const { weeklyPlan, checkedShoppingItems, toggleShoppingItem, clearCheckedShoppingItems } = useAppStore();
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
+  const copyReset = useRef<number>();
+  useEffect(() => () => window.clearTimeout(copyReset.current), []);
 
-  // Ad-hoc manual items state
   const [customItems, setCustomItems] = useState<CustomShoppingItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('dinerforged_custom_shopping');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
+    try { return readCustomShoppingItems(window.localStorage); }
+    catch { return []; }
   });
 
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('Pantry & Household');
   const [newItemAmount, setNewItemAmount] = useState('1');
-  const [newItemUnit, setNewItemUnit] = useState('item');
+  const [newItemUnit, setNewItemUnit] = useState('');
 
   useEffect(() => {
     try {
@@ -44,20 +35,19 @@ export const ShoppingListPage: React.FC = () => {
     if (!newItemName.trim()) return;
 
     const newItem: CustomShoppingItem = {
-      id: `custom-${Date.now()}`,
+      id: `custom-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
       name: newItemName.trim(),
       category: newItemCategory.trim() || 'Pantry & Household',
       amount: newItemAmount.trim() || '1',
       unit: newItemUnit.trim() || '',
     };
 
-    setCustomItems([newItem, ...customItems]);
+    setCustomItems((items) => [newItem, ...items]);
     setNewItemName('');
   };
 
-  const handleRemoveCustomItem = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setCustomItems(customItems.filter((item) => item.id !== id));
+  const handleRemoveCustomItem = (id: string) => {
+    setCustomItems((items) => deleteCustomShoppingItem(items, id));
   };
 
   // Safely extract all recipes assigned across the weekly plan
@@ -72,66 +62,26 @@ export const ShoppingListPage: React.FC = () => {
     });
   }
 
-  const aggregatedByCategory = aggregateRecipeIngredients(allWeeklyRecipes);
-
-  // Merge custom items into categorized list with strict string typing for amount
-  const combinedCategories: Record<string, Array<{ name: string; amount: string; unit: string; id: string }>> = {};
-
-  // First, populate from meal planner (mapping amount number/string to string)
-  Object.entries(aggregatedByCategory).forEach(([cat, items]) => {
-    combinedCategories[cat] = items.map((item, idx) => ({
-      name: item.name,
-      amount: String(item.amount ?? '1'),
-      unit: item.unit ?? '',
-      id: `planner-${cat}-${idx}-${item.name}`,
-    }));
-  });
-
-  // Next, merge custom items
-  customItems.forEach((item) => {
-    const cat = item.category;
-    if (!combinedCategories[cat]) {
-      combinedCategories[cat] = [];
-    }
-    combinedCategories[cat].push({
-      name: item.name,
-      amount: item.amount,
-      unit: item.unit,
-      id: item.id,
-    });
-  });
-
-  // Calculate totals and progress
+  const combinedCategories = combineShoppingItems(aggregateRecipeIngredients(allWeeklyRecipes), customItems);
   let totalItemsCount = 0;
   let checkedCount = 0;
-
-  Object.values(combinedCategories).forEach((items) => {
-    items.forEach((item) => {
-      totalItemsCount++;
-      if (checkedShoppingItems[item.id]) {
-        checkedCount++;
-      }
-    });
-  });
+  for (const items of combinedCategories.values()) {
+    totalItemsCount += items.length;
+    checkedCount += items.filter(({ id }) => checkedShoppingItems[id]).length;
+  }
 
   const progressPercentage = totalItemsCount > 0 ? Math.round((checkedCount / totalItemsCount) * 100) : 0;
 
-  const handleCopyTextList = () => {
-    let text = '🛒 Dinerforged Shopping List\n\n';
-    Object.entries(combinedCategories).forEach(([category, items]) => {
-      if (items.length > 0) {
-        text += `--- ${category.toUpperCase()} ---\n`;
-        items.forEach((item) => {
-          const isDone = checkedShoppingItems[item.id] ? '[x]' : '[ ]';
-          text += `${isDone} ${item.name}: ${item.amount} ${item.unit}\n`;
-        });
-        text += '\n';
-      }
-    });
-
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyTextList = async () => {
+    window.clearTimeout(copyReset.current);
+    setCopyState('copying');
+    try {
+      await navigator.clipboard.writeText(shoppingListText(combinedCategories, checkedShoppingItems));
+      setCopyState('copied');
+      copyReset.current = window.setTimeout(() => setCopyState('idle'), 2000);
+    } catch {
+      setCopyState('failed');
+    }
   };
 
   const handlePrint = () => {
@@ -147,7 +97,7 @@ export const ShoppingListPage: React.FC = () => {
             Smart Grocery List
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 print:hidden">
-            Create standalone shopping lists or auto-generate them from your meal planner.
+            Add your own items or use ingredients from your meal planner.
           </p>
         </div>
 
@@ -156,10 +106,11 @@ export const ShoppingListPage: React.FC = () => {
             <>
               <button
                 onClick={handleCopyTextList}
+                disabled={copyState === 'copying'}
                 className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
               >
-                {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-                <span>{copied ? 'Copied' : 'Copy List'}</span>
+                {copyState === 'copied' ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+                <span>{copyState === 'copied' ? 'Copied' : copyState === 'copying' ? 'Copying…' : 'Copy List'}</span>
               </button>
 
               <button
@@ -182,29 +133,43 @@ export const ShoppingListPage: React.FC = () => {
         </div>
       </div>
 
+      {copyState === 'failed' && <p role="status" className="mb-4 text-sm text-slate-700 dark:text-slate-300 print:hidden">Could not copy the list. Check your browser’s clipboard permission or use Print List.</p>}
+
       {/* Quick-Add Ad-Hoc Item Form */}
       <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 print:hidden">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">Add Shopping Item</h3>
         <form onSubmit={handleAddCustomItem} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <input
             type="text"
+            required
+            aria-label="Item name"
             value={newItemName}
             onChange={(e) => setNewItemName(e.target.value)}
             placeholder="Item name (e.g., Milk, Eggs, Coffee)..."
-            className="sm:col-span-5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
+            className="sm:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
           />
           <input
             type="text"
+            aria-label="Category"
             value={newItemCategory}
             onChange={(e) => setNewItemCategory(e.target.value)}
             placeholder="Category (e.g., Dairy)"
-            className="sm:col-span-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
+            className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
           />
           <input
             type="text"
+            aria-label="Quantity"
             value={newItemAmount}
             onChange={(e) => setNewItemAmount(e.target.value)}
             placeholder="Qty"
+            className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
+          />
+          <input
+            type="text"
+            aria-label="Unit (optional)"
+            value={newItemUnit}
+            onChange={(e) => setNewItemUnit(e.target.value)}
+            placeholder="Unit (optional)"
             className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
           />
           <button
@@ -247,7 +212,7 @@ export const ShoppingListPage: React.FC = () => {
 
       {/* Categorized List */}
       <div className="space-y-6">
-        {Object.entries(combinedCategories).map(([category, items]) => {
+        {Array.from(combinedCategories).map(([category, items]) => {
           if (!items || items.length === 0) return null;
 
           return (
@@ -267,19 +232,21 @@ export const ShoppingListPage: React.FC = () => {
                   return (
                     <div
                       key={item.id}
-                      onClick={() => toggleShoppingItem(item.id)}
-                      className={`flex items-center justify-between py-3 cursor-pointer select-none transition-colors group ${
+                      className={`flex items-center justify-between py-3 transition-colors gap-3 ${
                         isChecked ? 'opacity-50 line-through' : ''
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <button className="text-culinary-500 print:hidden">
-                          {isChecked ? <CheckSquare className="h-5 w-5" /> : <Square className="h-5 w-5 text-slate-400" />}
-                        </button>
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white print:text-black">
+                      <button
+                        type="button"
+                        onClick={() => toggleShoppingItem(item.id)}
+                        aria-pressed={isChecked}
+                        className="flex min-h-11 min-w-0 grow items-center gap-3 rounded-lg text-left print:min-h-0"
+                      >
+                        {isChecked ? <CheckSquare className="h-5 w-5 shrink-0 text-culinary-500 print:hidden" aria-hidden="true" /> : <Square className="h-5 w-5 shrink-0 text-slate-400 print:hidden" aria-hidden="true" />}
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white print:text-black break-words min-w-0">
                           {item.name}
                         </span>
-                      </div>
+                      </button>
 
                       <div className="flex items-center gap-3">
                         <span className="text-sm font-bold text-culinary-600 dark:text-culinary-400 print:text-black">
@@ -288,9 +255,10 @@ export const ShoppingListPage: React.FC = () => {
 
                         {isCustom && (
                           <button
-                            onClick={(e) => handleRemoveCustomItem(item.id.replace('custom-', ''), e)}
+                            type="button" onClick={() => handleRemoveCustomItem(item.id)}
+                            aria-label={`Delete ${item.name}`}
                             title="Delete custom item"
-                            className="text-slate-400 hover:text-red-400 transition-colors print:hidden p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                            className="text-slate-400 hover:text-red-400 transition-colors print:hidden min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bookmark, Search } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { RecipeCard } from '../components/recipes/RecipeCard';
+import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { recipes as seedRecipes } from '../data/recipes';
 import { Recipe } from '../types';
 
@@ -68,6 +69,7 @@ export const FavoritesPage: React.FC = () => {
           ))}
         </div>
       )}
+      {selectedRecipe && <RecipeDetails recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} />}
     </div>
   );
 };

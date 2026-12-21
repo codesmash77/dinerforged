@@ -1,14 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Plus, X, Play, RotateCcw } from 'lucide-react';
+import { Search, Plus, RotateCcw } from 'lucide-react';
 import { recipes as seedRecipes } from '../data/recipes';
 import { Recipe } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { RecipeCard } from '../components/recipes/RecipeCard';
-import { ServingScaler } from '../components/recipes/ServingScaler';
+import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
-import { HandsFreeCookingMode } from '../components/recipes/HandsFreeCookingMode';
-import { smartScaleIngredients } from '../utils/smartScaler';
-import { findSmartSubstitute } from '../utils/vectorSearch';
 
 export const RecipesPage: React.FC = () => {
   const customRecipes = useAppStore((state) => state.customRecipes || []);
@@ -21,9 +18,6 @@ export const RecipesPage: React.FC = () => {
   const [activeRecipe, setActiveRecipe] = useState<Recipe | null>(null);
   const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
-  const [isHandsFreeActive, setIsHandsFreeActive] = useState(false);
-  const [currentServings, setCurrentServings] = useState<number>(4);
-
   // Combine seed and custom recipes, filtering out deleted ones
   const allRecipes = useMemo(() => {
     const combined = [...customRecipes, ...seedRecipes];
@@ -51,15 +45,6 @@ export const RecipesPage: React.FC = () => {
       return matchesSearch && matchesCuisine;
     });
   }, [allRecipes, searchQuery, selectedCuisine]);
-
-  const handleSelectRecipe = (recipe: Recipe) => {
-    setActiveRecipe(recipe);
-    setCurrentServings(recipe.baseServings || 4);
-  };
-
-  const scaledIngredients = activeRecipe
-    ? smartScaleIngredients(activeRecipe.ingredients, activeRecipe.baseServings, currentServings)
-    : [];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 pb-24">
@@ -129,80 +114,13 @@ export const RecipesPage: React.FC = () => {
           <RecipeCard
             key={recipe.id}
             recipe={recipe}
-            onSelect={handleSelectRecipe}
+            onSelect={setActiveRecipe}
             onEdit={(r) => { setRecipeToEdit(r); setIsCustomModalOpen(true); }}
           />
         ))}
       </div>
 
-      {activeRecipe && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="relative w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 my-8">
-            <div className="flex items-start justify-between border-b pb-4 dark:border-slate-800">
-              <div>
-                <span className="text-xs font-semibold uppercase text-culinary-500">{activeRecipe.cuisine}</span>
-                <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{activeRecipe.title}</h2>
-              </div>
-              <button onClick={() => setActiveRecipe(null)} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-6 max-h-[70vh] overflow-y-auto pr-2">
-              <ServingScaler
-                baseServings={activeRecipe.baseServings || 4}
-                currentServings={currentServings}
-                onServingsChange={setCurrentServings}
-              />
-
-              <div>
-                <h3 className="text-md font-bold text-slate-900 dark:text-white mb-3">Ingredients</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {scaledIngredients.map((ing) => {
-                    const sub = findSmartSubstitute(ing.name);
-                    return (
-                      <div key={ing.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-800/50">
-                        <div className="flex justify-between text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          <span>{ing.name}</span>
-                          <span className="text-culinary-600 dark:text-culinary-400">{ing.amount} {ing.unit}</span>
-                        </div>
-                        {sub && (
-                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            💡 Sub: <strong>{sub.substitute}</strong> ({sub.reasoning})
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-md font-bold text-slate-900 dark:text-white mb-3">Instructions</h3>
-                <ol className="space-y-3">
-                  {(activeRecipe.instructions || []).map((step, idx) => (
-                    <li key={idx} className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-culinary-500/20 text-xs font-bold text-culinary-600 dark:text-culinary-400">
-                        {idx + 1}
-                      </span>
-                      <span>{typeof step === 'string' ? step : step.text}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-3 border-t pt-4 dark:border-slate-800">
-              <button
-                onClick={() => setIsHandsFreeActive(true)}
-                className="flex items-center gap-2 rounded-xl bg-culinary-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-culinary-400 transition-colors"
-              >
-                <Play className="h-4 w-4" /> Start Cooking Mode
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {activeRecipe && <RecipeDetails recipe={activeRecipe} onClose={() => setActiveRecipe(null)} />}
 
       <CustomRecipeModal
         isOpen={isCustomModalOpen}
@@ -210,12 +128,7 @@ export const RecipesPage: React.FC = () => {
         recipeToEdit={recipeToEdit}
       />
 
-      {isHandsFreeActive && activeRecipe && (
-        <HandsFreeCookingMode
-          recipe={activeRecipe}
-          onClose={() => setIsHandsFreeActive(false)}
-        />
-      )}
+
     </div>
   );
 };

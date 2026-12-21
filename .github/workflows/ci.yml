@@ -26,6 +26,8 @@ jobs:
       - name: TypeScript Typecheck
         run: npx tsc --noEmit
 
+      - name: Regression tests
+        run: node --test tests/*.test.mjs
       - name: Production Build Verification
         run: npm run build
 

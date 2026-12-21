@@ -1,5 +1,6 @@
+import { readMealMeasure, splitMealInstructions } from './mealMeasure';
 import { estimateNutrition } from './nutritionCalculator';
-import { Recipe, Ingredient, InstructionStep, IngredientCategory, MeasurementUnit } from '../types';
+import { Recipe, Ingredient, InstructionStep, IngredientCategory } from '../types';
 
 export function normalizeMealDbRecipe(meal: any): Recipe {
   const rawIngredientStrings: string[] = [];
@@ -9,57 +10,26 @@ export function normalizeMealDbRecipe(meal: any): Recipe {
     const ingredientName = meal[`strIngredient${i}`];
     const measure = meal[`strMeasure${i}`];
     
-    if (ingredientName && ingredientName.trim() !== '') {
+    if (typeof ingredientName === 'string' && ingredientName.trim() !== '') {
       const cleanName = ingredientName.trim();
-      const cleanMeasure = measure && measure.trim() !== '' ? measure.trim() : '1 unit';
+      const cleanMeasure = typeof measure === 'string' && measure.trim() !== '' ? measure.trim() : '1 unit';
       
       rawIngredientStrings.push(`${cleanMeasure} ${cleanName}`);
 
-      let amountNum = 1;
-      let unitStr: MeasurementUnit = 'unit';
-      
-      const lowerMeasure = cleanMeasure.toLowerCase();
-      const numMatch = cleanMeasure.match(/^([\d./]+)/);
-      if (numMatch) {
-        try {
-          const evalNum = eval(numMatch[1]);
-          if (!isNaN(evalNum)) amountNum = evalNum;
-        } catch {
-          amountNum = 1;
-        }
-      }
-
-      if (lowerMeasure.includes('g') && !lowerMeasure.includes('gal')) unitStr = 'g';
-      else if (lowerMeasure.includes('kg')) unitStr = 'kg';
-      else if (lowerMeasure.includes('oz')) unitStr = 'oz';
-      else if (lowerMeasure.includes('lb')) unitStr = 'lb';
-      else if (lowerMeasure.includes('ml')) unitStr = 'ml';
-      else if (lowerMeasure.includes('l')) unitStr = 'l';
-      else if (lowerMeasure.includes('tsp')) unitStr = 'tsp';
-      else if (lowerMeasure.includes('tbsp')) unitStr = 'tbsp';
-      else if (lowerMeasure.includes('cup')) unitStr = 'cup';
-      else if (lowerMeasure.includes('can')) unitStr = 'can';
-      else if (lowerMeasure.includes('clove')) unitStr = 'clove';
-      else if (lowerMeasure.includes('slice')) unitStr = 'slice';
+      const { amount, unit } = readMealMeasure(cleanMeasure);
 
       parsedIngredients.push({
         id: `ing-${i}-${Date.now()}`,
         name: cleanName,
-        amount: amountNum,
-        unit: unitStr,
+        amount,
+        unit,
         category: 'Pantry & Oils' as IngredientCategory,
       });
     }
   }
 
-  const rawInstructions = meal.strInstructions || '';
-  const instructionLines = rawInstructions
-    .split(/\r?\n/)
-    .map((line: string) => line.trim())
-    .filter((line: string) => line.length > 0 && !line.toLowerCase().startsWith('step'));
+  const finalLines = splitMealInstructions(typeof meal.strInstructions === 'string' ? meal.strInstructions : '');
 
-  const finalLines = instructionLines.length > 0 ? instructionLines : [rawInstructions];
-  
   const formattedInstructions: InstructionStep[] = finalLines.map((text: string, idx: number) => ({
     id: `step-${idx}-${Date.now()}`,
     stepNumber: idx + 1,

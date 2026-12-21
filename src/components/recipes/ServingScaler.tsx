@@ -52,7 +52,7 @@ export const ServingScaler: React.FC<ServingScalerProps> = ({
         <div className="flex items-start gap-2 pt-1 text-xs text-amber-700 dark:text-amber-400">
           <Info className="h-4 w-4 shrink-0 mt-0.5" />
           <span>
-            <strong>Smart Scaler Active:</strong> Spices ($\alpha=0.75$) and leavening ($\alpha=0.65$) have been non-linearly adjusted to prevent over-seasoning.
+            <strong>Smart scaler on:</strong> Spices and leaveners adjust more gradually than other ingredients when you change the serving count.
           </span>
         </div>
       )}

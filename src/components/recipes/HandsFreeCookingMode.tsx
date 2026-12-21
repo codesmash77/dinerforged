@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId, useLayoutEffect } from 'react';
 import { X, ChevronLeft, ChevronRight, Mic, Play, Pause, RotateCcw, Volume2, AlertCircle } from 'lucide-react';
 import { Recipe } from '../../types';
 import { useRecipeVoice } from '../../hooks/useRecipeVoice';
@@ -9,6 +9,15 @@ interface HandsFreeCookingModeProps {
 }
 
 export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ recipe, onClose }) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-cooking-close]')?.focus();
+    return () => { if (dialog.open) dialog.close(); };
+  }, []);
   const [currentStep, setCurrentStep] = useState(0);
   const [isListening, setIsListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -156,13 +165,20 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
+  const dismissCooking = () => { stopSpeech(); dialogRef.current?.close(); onClose(); };
+
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-white p-6 md:p-12 overflow-hidden">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onCancel={(event) => { event.preventDefault(); dismissCooking(); }}
+      className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none flex-col overflow-y-auto bg-slate-950 p-4 text-white open:flex md:p-12"
+    >
       {/* Top Header */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-widest text-culinary-500">Hands-Free Cooking Mode</span>
-          <h2 className="text-xl md:text-2xl font-bold">{recipe.title}</h2>
+          <h2 id={headingId} className="text-xl md:text-2xl font-bold">{recipe.title}</h2>
         </div>
         <div className="flex items-center gap-3">
           {!voiceEnabledByUser ? (
@@ -181,7 +197,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
               <span>{isListening ? '🎙️ Listening for "Next" / "Back"...' : '⏳ Ready...'}</span>
             </div>
           )}
-          <button onClick={() => { stopSpeech(); onClose(); }} className="rounded-full bg-slate-800 p-2 text-slate-300 hover:bg-slate-700">
+          <button type="button" aria-label="Close cooking mode" data-cooking-close onClick={dismissCooking} className="rounded-full bg-slate-800 p-2 text-slate-300 hover:bg-slate-700">
             <X className="h-6 w-6" />
           </button>
         </div>
@@ -266,6 +282,6 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
           Next <ChevronRight className="h-5 w-5" />
         </button>
       </div>
-    </div>
+    </dialog>
   );
 };
