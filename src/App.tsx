@@ -14,6 +14,7 @@ import { IOSInstallPrompt } from './components/pwa/IOSInstallPrompt';
 import { SmartKitchenAssistant } from './components/timers/SmartKitchenAssistant';
 import './diner-motion.css';
 import { DinerAtmosphere } from './components/layout/DinerAtmosphere';
+import { KitchenGuideHint, KitchenGuidePage } from './components/help/KitchenGuide';
 
 const TechniquesPage = lazy(() => import('./pages/TechniquesPage').then(module => ({ default: module.TechniquesPage })));
 const AIChefPage = lazy(() => import('./pages/AIChefPage').then(module => ({ default: module.AIChefPage })));
@@ -37,6 +38,7 @@ function DinerRoutes() {
             <Route path="/techniques" element={<TechniquesPage />} />
             <Route path="/favorites" element={<FavoritesPage />} />
             <Route path="/ai-chef" element={<AIChefPage />} />
+            <Route path="/help" element={<KitchenGuidePage />} />
             <Route path="/legal" element={<LegalPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -54,8 +56,9 @@ export const App: React.FC = () => {
         <OfflineBanner />
         <Navbar />
 
-        <main className="df-route-main flex-1 pb-20 md:pb-8">
+        <main className="df-route-main flex-1 pb-20 md:pb-8" tabIndex={-1}>
           <DinerAtmosphere />
+          <KitchenGuideHint />
           <DinerRoutes />
         </main>
 

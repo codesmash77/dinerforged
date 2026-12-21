@@ -34,7 +34,8 @@ export function Footer() {
           </div>
         </div>
         <div className="df-colophon-meta">
-          <nav className="df-colophon-legal" aria-label="Legal">
+          <nav className="df-colophon-legal" aria-label="Help and site policies">
+            <Link to="/help">Help</Link>
             {(['privacy', 'terms'] as const).map(type => (
               <Link key={type} to={`/legal?type=${type}`} aria-haspopup="dialog" onClick={event => openPolicy(event, type)}>
                 {legalTitle[type]}
