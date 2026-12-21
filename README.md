@@ -6,6 +6,8 @@
 
 [![DinerForged weekly meal planner](https://codesmash77.netlify.app/media/dinerforged-planner.webp)](https://codesmash77.netlify.app/projects/dinerforged/)
 
+The current interface uses an original ink-and-sigil design, with persisted light/dark settings, reduced-motion support, and in-place Privacy and Terms panels.
+
 ## What you can do
 
 - **Find and collect recipes.** Search the library, save favourites, and create or edit your own recipes. Serving scaling treats seasonings and leaveners differently from base ingredients.

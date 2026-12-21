@@ -1,0 +1,61 @@
+:where(.df-colophon, .df-ember-dock, .df-legal-dialog, .df-legal-page) {
+  --df-surface: #f8f4f7; --df-paper: #fcf9fc; --df-ink: #24162f;
+  --df-muted: #584b62; --df-line: #dbcedf; --df-sigil: #973723;
+  --df-rune: #502c71; --df-active: #eadcf4; --df-shadow: #2d18303b;
+}
+.dark :where(.df-colophon, .df-ember-dock, .df-legal-dialog, .df-legal-page) {
+  --df-surface: #15101e; --df-paper: #22192c; --df-ink: #f6effc;
+  --df-muted: #c6b7d6; --df-line: #483857; --df-sigil: #ff9b82;
+  --df-rune: #d2adff; --df-active: #3b2850; --df-shadow: #080410ba;
+}
+.df-colophon { position: relative; flex-shrink: 0; color: var(--df-ink); background: var(--df-surface); border-top: 1px solid var(--df-line); }
+.df-colophon::before { content: ""; position: absolute; top: -1px; left: 50%; width: min(78%, 46rem); height: 1px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, var(--df-rune), var(--df-sigil), transparent); opacity: .48; }
+.df-colophon-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem 2rem; max-width: 72rem; margin: auto; padding: clamp(1.25rem, 5vw, 2.5rem); }
+.df-colophon-identity { display: flex; align-items: center; gap: clamp(.75rem, 3vw, 1.25rem); min-width: 0; }
+.df-forge-seal { inline-size: clamp(3rem, 13vw, 4rem); block-size: auto; color: var(--df-sigil); flex: none; }
+.df-seal-orbit { transform-origin: 32px 32px; animation: df-seal-turn 18s linear infinite; }
+.df-seal-ember { animation: df-seal-glow 3s ease-in-out infinite alternate; }
+@keyframes df-seal-turn { to { transform: rotate(360deg); } }
+@keyframes df-seal-glow { from { opacity: .38; } to { opacity: 1; } }
+.df-colophon-kicker { margin: 0; color: var(--df-rune); font: 700 .64rem/1.4 ui-monospace, monospace; letter-spacing: .09em; text-transform: uppercase; }
+.df-colophon-wordmark { margin: .18rem 0; font: 700 clamp(1.35rem, 5vw, 1.8rem)/1.05 "Diner Display", Georgia, serif; letter-spacing: -.025em; }
+.df-colophon-note, .df-colophon-credit { margin: 0; color: var(--df-muted); font-size: .84rem; }
+.df-colophon-meta { display: grid; justify-items: end; gap: .05rem; }
+.df-colophon-legal, .df-colophon-credit { display: flex; align-items: center; flex-wrap: wrap; column-gap: .95rem; }
+.df-colophon :is(a), .df-legal-back { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: var(--df-rune); font-size: .84rem; font-weight: 700; text-decoration: underline; text-underline-offset: .22em; text-decoration-color: color-mix(in srgb, var(--df-rune), transparent 50%); }
+.df-colophon a:hover, .df-legal-back:hover { color: var(--df-sigil); text-decoration-color: currentColor; }
+.df-colophon :focus-visible, .df-ember-dock :focus-visible, .df-legal-close:focus-visible, .df-legal-back:focus-visible { outline: 2px solid var(--df-sigil); outline-offset: 2px; border-radius: .35rem; }
+
+.df-ember-dock { display: none; position: fixed; z-index: 40; bottom: max(8px, env(safe-area-inset-bottom)); inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); max-width: 34rem; margin: 0 auto; min-height: 62px; padding: 4px; gap: 2px; border: 1px solid var(--df-line); border-radius: 17px; background: var(--df-paper); color: var(--df-ink); box-shadow: 0 10px 29px var(--df-shadow); }
+.df-ember-tab { position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; border-radius: 11px; color: var(--df-muted); font-size: clamp(.61rem, 2.4vw, .73rem); line-height: 1.14; font-weight: 700; transition: background-color .18s, color .18s; }
+.df-ember-tab[aria-current="page"], .df-ember-tab[aria-expanded="true"] { background: var(--df-active); color: var(--df-ink); }
+.df-ember-tab:hover { background: var(--df-active); color: var(--df-rune); }
+.df-ember-tab[aria-current="page"]::before { content: ""; position: absolute; width: .75rem; height: 2px; left: 50%; top: 1px; transform: translateX(-50%); background: var(--df-sigil); border-radius: 4px; }
+.df-ember-tab[aria-current="page"] svg { color: var(--df-sigil); }
+@media (max-width: 767px) {
+  .df-ember-dock { display: flex; }
+  .df-colophon { padding-bottom: calc(76px + max(8px, env(safe-area-inset-bottom))); }
+}
+@media (max-width: 520px) {
+  .df-colophon-inner { flex-direction: column; align-items: stretch; gap: .75rem; }
+  .df-colophon-meta { justify-items: start; border-top: 1px solid var(--df-line); padding-top: .15rem; }
+}
+.df-legal-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 1.25rem), 39rem); max-height: calc(100% - 2rem); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 0; overflow: auto; overscroll-behavior: contain; border-radius: 1rem; color: var(--df-ink); background: transparent; }
+.df-legal-dialog::backdrop { background: #130d22a6; backdrop-filter: blur(5px); }
+.df-legal-page { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem; color: var(--df-ink); }
+.df-legal-back { margin-bottom: .5rem; }
+.df-legal-sheet { padding: clamp(1.1rem, 5vw, 2.5rem); color: var(--df-ink); border: 1px solid var(--df-line); border-radius: 1rem; background: var(--df-paper); box-shadow: 0 14px 34px var(--df-shadow); }
+.df-legal-sheet > header { position: relative; margin-bottom: 1.2rem; padding-bottom: .8rem; border-bottom: 1px solid var(--df-line); }
+.df-legal-dialog .df-legal-sheet > header { padding-inline-end: 3rem; }
+.df-legal-sheet :is(h1, header h2) { margin: .2rem 0 0; font: 700 clamp(1.35rem, 6vw, 2rem)/1.2 "Diner Display", Georgia, serif; }
+.df-legal-close { position: absolute; top: -.2rem; right: -.2rem; display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--df-rune); border-radius: 50%; background: var(--df-active); }
+.df-legal-copy { display: grid; gap: 1.05rem; color: var(--df-muted); font-size: .92rem; line-height: 1.6; overflow-wrap: anywhere; }
+.df-legal-copy p { margin: .25rem 0 0; }
+.df-legal-copy :is(h2,h3) { margin: 0; color: var(--df-ink); font-size: 1rem; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .df-seal-orbit, .df-seal-ember { animation: none; }
+  .df-ember-tab { transition: none; }
+}
+@media print {
+  .df-ember-dock, .df-colophon { display: none; }
+}

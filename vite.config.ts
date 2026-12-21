@@ -8,20 +8,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: [
-        'favicon.ico',
-        'favicon.svg',
-        'pwa-192x192.png',
-        'pwa-512x512.png',
-        'screenshot-desktop.png',
-        'screenshot-mobile.png'
-      ],
+      includeAssets: ['forge-icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'Dinerforged - AI Culinary Companion',
-        short_name: 'Dinerforged',
-        description: 'AI & Data Science Powered Culinary Operating System',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        name: 'DinerForged',
+        short_name: 'DinerForged',
+        description: 'A local-first kitchen companion for planning, shopping, and cooking.',
+        theme_color: '#181222',
+        background_color: '#181222',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -36,24 +29,9 @@ export default defineConfig({
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'
-          }
-        ],
-        screenshots: [
-          {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            form_factor: 'wide',
-            label: 'Dinerforged Desktop Experience'
           },
-          {
-            src: 'pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            form_factor: 'narrow',
-            label: 'Dinerforged Mobile Meal Planner'
-          }
-        ]
+          { src: 'forge-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+        ],
       }
     })
   ]

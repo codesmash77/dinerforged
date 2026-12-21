@@ -2,23 +2,164 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  body {
-    @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200;
-  }
+@font-face {
+  font-family: 'Diner Display';
+  src: url('/fonts/diner-display.woff') format('woff');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
 }
 
-/* Custom Scrollbars */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* The kitchen stays readable under the ink. The bright action fill always uses dark type. */
+:root {
+  color-scheme: light;
+  --df-canvas: #f8f4f7;
+  --df-panel: #fffafd;
+  --df-ink: #281d32;
+  --df-muted: #66576e;
+  --df-edge: #dacfe0;
+  --df-energy: #684197;
+  --df-ember: #ad3359;
+  --df-active: #55318c;
+  --df-haze: #eadcf6;
+  --df-spark: #8b59c7;
+  --df-seam: #6d477e19;
+  --df-scroll: #c1aecc;
+  --df-scroll-hot: #a181b1;
 }
-::-webkit-scrollbar-track {
-  @apply bg-transparent;
+html.dark {
+  color-scheme: dark;
+  --df-canvas: #15101e;
+  --df-panel: #22192c;
+  --df-ink: #f7eff9;
+  --df-muted: #b5a4bf;
+  --df-edge: #43354f;
+  --df-energy: #c2a6ff;
+  --df-ember: #ed7899;
+  --df-active: #dbccff;
+  --df-haze: #412653;
+  --df-spark: #c398ff;
+  --df-seam: #b58bed25;
+  --df-scroll: #564568;
+  --df-scroll-hot: #8b6fa2;
 }
-::-webkit-scrollbar-thumb {
-  @apply bg-slate-300 dark:bg-slate-700 rounded-full;
+
+@layer base {
+  body {
+    @apply antialiased;
+    margin: 0;
+    background: var(--df-canvas);
+    color: var(--df-ink);
+  }
+
+  ::selection { background: #ac85ee; color: #24172e; }
+
+  :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible {
+    outline: 2px solid var(--df-energy);
+    outline-offset: 3px;
+  }
+
+  :where(input,textarea)::placeholder {
+    opacity: 1;
+    color: var(--df-muted);
+  }
+
+  h1,h2,h3 { text-wrap: balance; }
 }
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-slate-400 dark:bg-slate-600;
+
+/* Ink and luminous brush fragments sit behind the content, never over images or controls. */
+#root > .min-h-screen {
+  background:
+    radial-gradient(ellipse at 88% 0%, var(--df-haze), transparent 43rem),
+    var(--df-canvas);
+  color: var(--df-ink);
+}
+#root main {
+  min-inline-size: 0;
+  position: relative;
+  isolation: isolate;
+}
+#root main::before,#root main::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+#root main::before {
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: min(72%, 56rem);
+  height: min(30rem, 46vh);
+  background: url('/diner-ink-field.svg') top right / cover no-repeat;
+  opacity: .25;
+  mask-image: linear-gradient(155deg, #0008, #000 26%, transparent 86%);
+}
+#root main::after {
+  inset-block-start: clamp(.75rem,4vw,3.15rem);
+  inset-inline-end: clamp(.75rem,6vw,5.6rem);
+  width: min(34vw, 19rem);
+  height: 1px;
+  background: linear-gradient(110deg, transparent 5%, var(--df-spark) 44%, var(--df-ember) 75%, transparent);
+  transform: rotate(-11deg);
+  opacity: .38;
+}
+html.dark #root main::before { opacity: .48; }
+
+#root main h1 {
+  font-family: 'Diner Display', 'Arial Narrow', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: clamp(1.95rem, 4.6vw, 3.35rem);
+  line-height: .99;
+  letter-spacing: -.013em;
+  color: var(--df-ink);
+  padding-block-end: .45rem;
+  background: linear-gradient(90deg, var(--df-energy), var(--df-ember)) left bottom / 2.4rem 2px no-repeat;
+}
+#root main :is(h2,h3).font-display {
+  font-family: 'Diner Display', 'Arial Narrow', system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: .006em;
+}
+
+/* Preserve contrast where existing screens use accent colours as small text. */
+html:not(.dark) .text-culinary-500 { color: var(--df-energy); }
+html:not(.dark) .text-slate-400 { color: #6f6077; }
+html:not(.dark) .text-amber-500 { color: #8a4b07; }
+html.dark .text-slate-500 { color: #ac9ab9; }
+html.dark .text-culinary-600 { color: var(--df-energy); }
+/* Keep pill/card borders distinct on both palettes without changing queue/ledger semantics. */
+#root main :where(.shadow-sm) {
+  --tw-shadow: 0 1px 2px #2610330f, 0 10px 24px -16px #2d103554;
+  --tw-shadow-colored: 0 1px 2px var(--tw-shadow-color), 0 10px 24px -16px var(--tw-shadow-color);
+}
+
+* { scrollbar-color: var(--df-scroll) transparent; scrollbar-width: thin; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--df-scroll); border-radius: .4rem; }
+::-webkit-scrollbar-thumb:hover { background: var(--df-scroll-hot); }
+
+@media (max-width: 640px) {
+  #root main::before { width: 100%; height: min(18rem, 34vh); }
+  #root main::after { width: 23vw; inset-inline-end: .8rem; opacity: .25; }
+  #root main h1 { font-size: clamp(1.85rem, 7vw, 2.35rem); padding-block-end: .39rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #root main::after { animation: df-ink-echo 4.7s ease-in-out 2; }
+  @keyframes df-ink-echo {
+    0%,100% { opacity: .27; transform: translate3d(-5px, 1px, 0) rotate(-11deg); }
+    46% { opacity: .62; transform: translate3d(4px, -2px, 0) rotate(-11deg); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root *, #root *::before, #root *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+  }
+}
+@media print {
+  #root > .min-h-screen { background: #fff !important; color: #111 !important; }
+  #root main::before, #root main::after { display: none; }
+  #root main h1 { color: #111; background: none; padding-block-end: 0; }
 }

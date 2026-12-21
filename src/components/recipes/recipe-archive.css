@@ -1,0 +1,209 @@
+/* Recipes only. Drawn linework and dry edges are original to DinerForged. */
+:where(.df-archive,.df-recipe-card,.df-recipe-details) {
+  --ra-panel: var(--df-panel, #fffafc);
+  --ra-ink: var(--df-ink, #271a30);
+  --ra-muted: var(--df-muted, #66546d);
+  --ra-edge: var(--df-edge, #dacddd);
+  --ra-inkwash: #1d1427;
+  --ra-crimson: var(--df-ember, #ad3359);
+  --ra-violet: var(--df-energy, #7647b4);
+  --ra-accent-ink: #613782;
+}
+.dark :where(.df-archive,.df-recipe-card,.df-recipe-details) {
+  --ra-panel: var(--df-panel, #22192c);
+  --ra-ink: var(--df-ink, #f7eef8);
+  --ra-muted: var(--df-muted, #c4b1c9);
+  --ra-edge: var(--df-edge, #493653);
+  --ra-crimson: var(--df-ember, #ed7899);
+  --ra-violet: var(--df-energy, #bc9bf4);
+  --ra-accent-ink: #dbbcff;
+}
+.df-archive { padding-block: clamp(1rem, 4vw, 3rem) 3rem; color: var(--ra-ink); }
+.df-archive-hero {
+  position: relative;
+  display: flex;
+  isolation: isolate;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.1rem 2.5rem;
+  overflow: hidden;
+  padding: clamp(1.35rem, 5vw, 4rem);
+  margin-bottom: 1.25rem;
+  color: #fdf4fb;
+  border: 1px solid #5c395f;
+  border-radius: .3rem;
+  background: linear-gradient(112deg,#26182d 1%,#19111f 56%,#34223e);
+}
+.df-archive-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(155deg,transparent 45%,#b1487140 45.4%,#b1487120 47%,transparent 47.5% 48%,#a163b927 48.6%,transparent 50%);
+  content: '';
+  pointer-events: none;
+}
+.df-archive-hero::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: linear-gradient(90deg,#f49bb4 0 23%,#8660b9 23% 63%,#482b5b 63%);
+  clip-path: polygon(0 15%,22% 40%,52% 0,83% 28%,100% 4%,100% 100%,0 100%);
+  content: '';
+}
+.df-archive-sigil {
+  width: min(41vw, 280px);
+  position: absolute;
+  z-index: -1;
+  right: 8%;
+  top: 50%;
+  color: #cf9ef4;
+  opacity: .22;
+  transform: translateY(-50%) rotate(-14deg);
+  pointer-events: none;
+}
+.df-archive-kicker,.df-recipe-detail-kicker {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: 0;
+  color: #f49db6;
+  font-size: .72rem;
+  font-weight: 750;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.df-archive-kicker span:first-child { display:block; width: .55rem; height: .55rem; border:1px solid; transform:rotate(45deg); }
+.df-archive-kicker span:last-child { color: #d9bfdf; }
+.df-archive h1 {
+  margin: .5rem 0 .8rem;
+  font-family: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
+  font-size: clamp(2.65rem, 7vw, 5.6rem);
+  font-weight: 720;
+  line-height: .92;
+  letter-spacing: -.025em;
+}
+.df-archive h1 em { display: block; font-style: normal; color: #dab6f3; }
+.df-archive-intro { max-width: 40ch; color: #e1d0e3; line-height: 1.5; }
+.df-archive-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: .65rem .95rem;
+  border: 1px solid transparent;
+  border-radius: .25rem;
+  color: #20162a;
+  background: #d0aaff;
+  font-size: .87rem;
+  font-weight: 760;
+}
+.df-archive-add:hover { background: #e2c7ff; }
+.df-archive-controls {
+  display: grid;
+  grid-template-columns: minmax(12rem,.9fr) minmax(0,2.1fr);
+  align-items: center;
+  gap: .75rem 1rem;
+  padding: .8rem;
+  border: 1px solid var(--ra-edge);
+  background: var(--ra-panel);
+  border-radius: .3rem;
+}
+.df-archive-search {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  color: var(--ra-muted);
+  border: 1px solid var(--ra-edge);
+  border-radius: .25rem;
+  padding-inline: .65rem;
+}
+.df-archive-search svg { flex-shrink: 0; }
+.df-archive-search input { width:100%; min-width:0; min-height:44px; border:0; background:transparent; color:var(--ra-ink); font-size:.88rem; padding:.35rem 0; }
+.df-archive-search input::placeholder { color:var(--ra-muted); opacity:1; }
+.df-archive-search:focus-within { outline: 2px solid var(--ra-violet); outline-offset:2px; }
+.df-archive-search input:focus { outline: none; }
+.df-archive-filters { display:flex; flex-wrap:wrap; gap:.35rem; }
+.df-archive-filters button {
+  padding: .22rem .58rem;
+  color: var(--ra-muted);
+  border: 1px solid var(--ra-edge);
+  border-radius: .25rem;
+  font-weight: 650;
+  font-size: .79rem;
+  min-height: 36px;
+}
+.df-archive-filters button:hover,.df-archive-filters button[aria-pressed='true'] { color:var(--ra-ink); border-color:var(--ra-violet); }
+.df-archive-filters button[aria-pressed='true'] { box-shadow: inset 0 -3px var(--ra-crimson); }
+.df-archive-index {
+  display:flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .7rem;
+  border-bottom:1px solid var(--ra-edge);
+  margin:1.6rem 0 .9rem;
+  padding-bottom:.35rem;
+}
+.df-archive-index h2 { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-size:1.45rem; font-weight:750; }
+.df-archive-index p { color:var(--ra-muted); font-size:.76rem; white-space:nowrap; }
+.df-archive-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.75rem,2vw,1.35rem); }
+.df-archive-empty { color:var(--ra-muted); padding-block:1.5rem; }
+.df-archive-maintenance { color:var(--ra-muted); border-top:1px solid var(--ra-edge); margin-top:1.6rem; padding-top:.7rem; font-size:.8rem; }
+.df-archive-maintenance summary { width:fit-content; cursor:pointer; }
+.df-archive-maintenance p { margin-block:.65rem; }
+.df-archive-maintenance button { display:inline-flex; align-items:center; gap:.4rem; padding:.5rem; color:var(--ra-ink); border:1px solid var(--ra-edge); }
+.df-recipe-card {
+  min-width:0;
+  color:var(--ra-ink);
+  background:var(--ra-panel);
+  border:1px solid var(--ra-edge);
+  border-radius:.35rem;
+  cursor:pointer;
+}
+.df-recipe-open { border-radius:inherit; }
+.df-archive :is(button,summary):focus-visible,.df-recipe-card button:focus-visible,.df-recipe-details button:focus-visible { outline:2px solid var(--ra-violet); outline-offset:2px; }
+.df-recipe-card .df-recipe-open:focus-visible { outline-offset:-4px; outline-color:#e6caff; }
+.df-recipe-card:focus-within { outline: 2px solid var(--ra-violet); outline-offset: 2px; }
+.df-recipe-media { aspect-ratio: 16 / 10; background: var(--ra-inkwash); }
+.df-recipe-media img { transition: transform 460ms cubic-bezier(.24,.72,.26,.98); }
+.df-recipe-media::after {
+  position:absolute;
+  inset:auto 0 0;
+  height:4px;
+  background:linear-gradient(90deg,var(--ra-crimson) 0 29%,var(--ra-violet) 29% 76%,transparent 76%);
+  clip-path:polygon(0 15%,39% 0,77% 28%,100% 0,100% 100%,0 100%);
+  content:'';
+  pointer-events:none;
+}
+@media (hover:hover) { .df-recipe-card:hover .df-recipe-media img { transform:scale(1.045); } }
+.df-recipe-badges { max-width:calc(100% - 8rem); }
+.df-recipe-actions button { outline-offset: -2px !important; }
+.df-recipe-heading { padding:.75rem .85rem .45rem; }
+.df-recipe-heading h3 { font-size:clamp(1rem,2vw,1.36rem); font-weight:760; line-height:1.2; overflow-wrap:anywhere; }
+.df-recipe-meta { margin-top:auto; gap:.35rem .45rem; padding:.65rem .85rem; color:var(--ra-muted); border-top:1px solid var(--ra-edge); font-size:.73rem; font-weight:600; }
+.df-recipe-meta svg { color:var(--ra-crimson); }
+.df-recipe-count { color:var(--ra-muted); }
+
+.df-recipe-details { width: min(100% - 1.4rem, 48rem); max-height:calc(100dvh - 1.4rem); background:var(--ra-panel); color:var(--ra-ink); border:1px solid var(--ra-edge); border-top:4px solid var(--ra-crimson); border-radius:.35rem; padding:clamp(.9rem,4vw,1.6rem); box-shadow:0 1rem 5rem #160c1bbb; }
+.df-recipe-details::backdrop { background:#20122ac9; }
+.df-recipe-detail-head { padding-bottom:.85rem; border-bottom:1px solid var(--ra-edge); }
+.df-recipe-detail-kicker { color:var(--ra-crimson); }
+.df-recipe-detail-title { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-size:clamp(1.75rem,5vw,3rem); font-weight:750; line-height:1.06; overflow-wrap:anywhere; }
+.df-recipe-close { display:inline-grid; place-items:center; flex-shrink:0; width:44px; height:44px; border:1px solid var(--ra-edge); border-radius:.25rem; color:var(--ra-ink); }
+.df-recipe-detail-section { font-size:1.02rem; font-weight:750; }
+.df-recipe-detail-ingredient { border:1px solid var(--ra-edge); padding:.58rem .66rem; }
+.df-recipe-detail-ingredient-line { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.88rem; font-weight:650; }
+.df-recipe-detail-quantity { color:var(--ra-accent-ink); flex-shrink:0; text-align:right; }
+.df-recipe-detail-sub,.df-recipe-detail-step { color:var(--ra-muted); font-size:.82rem; }
+.df-recipe-detail-sub { margin-top:.3rem; }
+.df-recipe-detail-step-index { display:inline-grid; place-items:center; flex-shrink:0; width:1.45rem; height:1.45rem; border:1px solid var(--ra-edge); color:var(--ra-crimson); font-size:.72rem; font-weight:730; }
+.df-recipe-detail-footer { border-color:var(--ra-edge); }
+@media (max-width: 900px) { .df-archive-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width: 720px) { .df-archive-hero { align-items:flex-start; flex-direction:column; } .df-archive-controls { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 539px) { .df-archive-grid { grid-template-columns:minmax(0,1fr); } .df-archive-sigil { width:70vw; right:-22vw; top:43%; opacity:.17; } }
+@media (prefers-reduced-motion: reduce) {
+  .df-recipe-media img, .df-recipe-card button { transition:none; }
+  .df-recipe-card:hover .df-recipe-media img { transform:none; }
+}

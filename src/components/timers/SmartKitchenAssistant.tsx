@@ -217,7 +217,7 @@ export const SmartKitchenAssistant: React.FC = () => {
             <div className="flex items-center gap-2 text-culinary-500 font-bold text-xs uppercase tracking-wide">
               <Move className="hidden h-4 w-4 text-slate-400 md:block" />
               <Sparkles className="h-4 w-4" />
-              <span>Smart Kitchen Assistant</span>
+              <span>Kitchen timer</span>
             </div>
             <button
               ref={closeRef}
@@ -298,19 +298,19 @@ export const SmartKitchenAssistant: React.FC = () => {
                 onClick={() => setPresetTimer(180, 'Boiling Eggs')}
                 className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-culinary-500/20 hover:text-culinary-400 transition-colors text-center"
               >
-                ?? 3m Eggs
+                Eggs · 3m
               </button>
               <button
                 onClick={() => setPresetTimer(300, 'Steaming Veggies')}
                 className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-culinary-500/20 hover:text-culinary-400 transition-colors text-center"
               >
-                ?? 5m Steam
+                Steam · 5m
               </button>
               <button
                 onClick={() => setPresetTimer(1200, 'Baking / Roasting')}
                 className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-culinary-500/20 hover:text-culinary-400 transition-colors text-center"
               >
-                ?? 20m Bake
+                Bake · 20m
               </button>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import './recipe-archive.css';
 import { Bookmark, Clock, Flame, Edit, Trash2, ChefHat } from 'lucide-react';
 import { Recipe } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
@@ -36,27 +37,26 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
 
   return (
     <div
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 cursor-pointer"
+      className="df-recipe-card group relative flex flex-col overflow-hidden"
     >
       <button
         type="button"
         aria-labelledby={titleId}
         aria-haspopup="dialog"
         onClick={() => onSelect(recipe)}
-        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-amber-400"
+        className="df-recipe-open absolute inset-0 z-10"
       />
       {/* Recipe Header Image */}
-      <div className="relative h-48 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+      <div className="df-recipe-media relative w-full overflow-hidden">
         <img
           src={coverImage}
-          alt={recipe.title}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          alt=""
+          className="h-full w-full object-cover"
           loading="lazy"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
 
         {/* Top Badges */}
-        <div className="absolute top-3 left-3 flex items-center gap-2">
+        <div className="df-recipe-badges absolute top-3 left-3 flex flex-wrap items-center gap-1">
           <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
             {recipe.cuisine}
           </span>
@@ -68,7 +68,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
         </div>
 
         {/* Bookmark & Actions */}
-        <div className="absolute top-3 right-3 z-20 flex items-center gap-1">
+        <div className="df-recipe-actions absolute top-3 right-3 z-20 flex items-center gap-1">
           {recipe.isCustom && (
             <>
               <button
@@ -97,16 +97,14 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           </button>
         </div>
 
-        {/* Card Title Overlay */}
-        <div className="absolute bottom-3 left-3 right-3">
-          <h3 id={titleId} className="text-lg font-bold text-white line-clamp-1 drop-shadow-sm">
-            {recipe.title}
-          </h3>
-        </div>
+      </div>
+
+      <div className="df-recipe-heading">
+        <h3 id={titleId}>{recipe.title}</h3>
       </div>
 
       {/* Card Metadata Footer */}
-      <div className="flex items-center justify-between p-4 text-xs font-medium text-slate-600 dark:text-slate-400">
+      <div className="df-recipe-meta flex flex-wrap items-center justify-between">
         <div className="flex items-center gap-1">
           <Clock className="h-3.5 w-3.5 text-culinary-500" />
           <span>{(recipe.prepTimeMinutes || 0) + (recipe.cookTimeMinutes || 0)} mins</span>
@@ -115,7 +113,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           <Flame className="h-3.5 w-3.5 text-terracotta-500" />
           <span>{recipe.difficulty}</span>
         </div>
-        <div className="text-slate-500">
+        <div className="df-recipe-count">
           <span>{recipe.ingredients?.length || 0} items</span>
         </div>
       </div>

@@ -6,6 +6,7 @@ import { useAppStore } from '../store/useAppStore';
 import { RecipeCard } from '../components/recipes/RecipeCard';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
+import '../components/recipes/recipe-archive.css';
 
 export const RecipesPage: React.FC = () => {
   const customRecipes = useAppStore((state) => state.customRecipes || []);
@@ -47,69 +48,45 @@ export const RecipesPage: React.FC = () => {
   }, [allRecipes, searchQuery, selectedCuisine]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 pb-24">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+    <div className="df-archive mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <header className="df-archive-hero">
+        <svg className="df-archive-sigil" viewBox="0 0 240 240" fill="none" aria-hidden="true" focusable="false">
+          <circle cx="120" cy="120" r="103" stroke="currentColor" strokeDasharray="2 5"/>
+          <circle cx="120" cy="120" r="81" stroke="currentColor" strokeWidth="1.5"/>
+          <circle cx="120" cy="120" r="61" stroke="currentColor" strokeDasharray="42 8 23 12"/>
+          <path d="M120 17v206M17 120h206M55 55l130 130m0-130L55 185" stroke="currentColor" strokeOpacity=".45"/>
+          <path d="m120 67 44 25v56l-44 25-44-25V92zM120 77l30 70H90z" stroke="currentColor"/>
+          <path d="m120 103 14 17-14 17-14-17z" fill="currentColor"/>
+        </svg>
         <div>
-          <h1 className="text-3xl font-display font-bold text-slate-900 dark:text-white">
-            World Recipes & Custom Library
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Explore world culinary staples or create custom dishes with non-linear yield scaling.
-          </p>
+          <p className="df-archive-kicker"><span aria-hidden="true"/> The kitchen archive <span> / 01</span></p>
+          <h1>World Recipes <em>&amp; Custom Library</em></h1>
+          <p className="df-archive-intro">Cook something worth remembering. Explore global dishes, adjust the yield, or add a recipe of your own.</p>
         </div>
+        <button type="button" onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }} className="df-archive-add">
+          <Plus aria-hidden="true" className="h-4 w-4" /> Create Custom Recipe
+        </button>
+      </header>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              if (window.confirm("Clear stale cache and reset workspace custom recipes? Bookmarks won't remain safe!!")) {
-                purgeAndResetStorage();
-              }
-            }}
-            title="Reset workspace storage"
-            className="flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-red-400" /> Reset Stale Storage
-          </button>
-
-          <button
-            onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }}
-            className="flex items-center gap-2 rounded-xl bg-culinary-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-culinary-400 transition-colors shadow-sm"
-          >
-            <Plus className="h-4 w-4" /> Create Custom Recipe
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col md:flex-row gap-4 mb-8">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search recipes, ingredients, or tags..."
-            className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-sm dark:border-slate-800 dark:bg-slate-900 dark:text-white"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-none">
+      <div className="df-archive-controls">
+        <label className="df-archive-search">
+          <Search aria-hidden="true" className="h-4 w-4" />
+          <span className="sr-only">Search recipes or ingredients</span>
+          <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search recipes or ingredients"/>
+        </label>
+        <div className="df-archive-filters" role="group" aria-label="Filter by cuisine">
           {cuisines.map((c) => (
-            <button
-              key={c}
-              onClick={() => setSelectedCuisine(c)}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
-                selectedCuisine === c
-                  ? 'bg-slate-900 text-white dark:bg-culinary-500 dark:text-slate-950'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              {c}
-            </button>
+            <button type="button" key={c} aria-pressed={selectedCuisine === c} onClick={() => setSelectedCuisine(c)}>{c}</button>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="df-archive-index">
+        <h2>Browse the archive</h2>
+        <p role="status">{filteredRecipes.length} {filteredRecipes.length === 1 ? 'recipe' : 'recipes'}</p>
+      </div>
+      {!filteredRecipes.length && <p className="df-archive-empty">No recipes match. Try a different search or cuisine.</p>}
+      <div className="df-archive-grid">
         {filteredRecipes.map((recipe) => (
           <RecipeCard
             key={recipe.id}
@@ -119,6 +96,14 @@ export const RecipesPage: React.FC = () => {
           />
         ))}
       </div>
+
+      <details className="df-archive-maintenance">
+        <summary>Workspace storage</summary>
+        <p>Resetting storage removes saved local recipe data and bookmarks from this browser.</p>
+        <button type="button" onClick={() => {
+          if (window.confirm('Reset local recipe storage? This removes saved custom recipes and bookmarks from this browser.')) purgeAndResetStorage();
+        }}><RotateCcw aria-hidden="true" className="h-4 w-4" /> Reset Stale Storage</button>
+      </details>
 
       {activeRecipe && <RecipeDetails recipe={activeRecipe} onClose={() => setActiveRecipe(null)} />}
 
