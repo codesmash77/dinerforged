@@ -1,0 +1,17 @@
+.df-context-probe,.df-context-navigation{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));z-index:38}
+.df-context-probe{width:1px;height:1px;pointer-events:none;visibility:hidden}
+.df-context-probe-left{left:max(12px,env(safe-area-inset-left))}
+.df-context-probe-right{right:max(12px,env(safe-area-inset-right))}
+.df-context-navigation{left:max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px;align-items:stretch;pointer-events:none}
+.df-context-navigation[data-side="right"]{left:auto;right:max(12px,env(safe-area-inset-right))}
+.df-context-navigation[data-side="hidden"]{visibility:hidden}
+.df-context-action{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:.4rem .6rem;color:var(--df-ink);background:var(--df-panel);border:1px solid var(--df-edge);border-radius:12px;box-shadow:0 5px 19px #0002;font:700 .77rem/1.2 "Diner Text",Georgia,serif;cursor:pointer;pointer-events:auto}
+.df-context-action:hover{color:var(--df-energy);background:var(--df-active);border-color:var(--df-energy)}
+.df-context-action:focus-visible{outline:2px solid var(--df-energy);outline-offset:2px}
+body:has(dialog[open], [data-diner-update-blocker], [data-diner-install-prompt], [data-diner-context-modal]) .df-context-navigation{visibility:hidden;pointer-events:none}
+@media(max-width:767px){
+ .df-context-navigation,.df-context-probe{bottom:calc(84px + max(8px,env(safe-area-inset-bottom)))}
+ .df-context-action{padding:0;width:44px;height:44px;border-radius:50%}
+ .df-context-action span{display:none}
+}
+@media(prefers-reduced-motion:no-preference){.df-context-action{transition:color .15s ease,background .15s ease,border-color .15s ease}}

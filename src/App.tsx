@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { Navbar } from './components/layout/Navbar';
 import { MobileNav } from './components/layout/MobileNav';
 import { Footer } from './components/layout/Footer';
+import { ContextNavigation } from './components/layout/ContextNavigation';
 import { OfflineBanner } from './components/common/OfflineBanner';
 import { RecipesPage } from './pages/RecipesPage';
 import { useTheme } from './hooks/useTheme';
@@ -67,6 +68,7 @@ export const App: React.FC = () => {
         <Footer />
         <MobileNav />
         <SmartKitchenAssistant />
+        <ContextNavigation />
         <IOSInstallPrompt />
       </div>
     </BrowserRouter>

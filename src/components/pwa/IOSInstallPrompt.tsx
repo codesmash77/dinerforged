@@ -29,7 +29,7 @@ export const IOSInstallPrompt: React.FC = () => {
   if (!showPrompt) return null;
 
   return (
-    <div className="fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-md rounded-2xl border border-culinary-500/30 bg-slate-900/95 p-4 text-white shadow-2xl backdrop-blur-md md:hidden animate-bounce-subtle">
+    <div data-diner-install-prompt className="fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-md rounded-2xl border border-culinary-500/30 bg-slate-900/95 p-4 text-white shadow-2xl backdrop-blur-md md:hidden animate-bounce-subtle">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-culinary-500/20 text-culinary-400">
