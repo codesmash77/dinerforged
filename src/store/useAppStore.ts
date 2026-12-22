@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Recipe, WeeklyPlan, Technique, Utensil } from '../types';
+import { readCustomShoppingItems, type CustomShoppingItem } from '../utils/shoppingList';
 import { refreshPlannedRecipe } from '../utils/mealPlannerState';
+
+function legacyGroceries() { try { return readCustomShoppingItems(window.localStorage); } catch { return []; } }
 
 interface AppState {
   darkMode: boolean;
@@ -20,6 +23,10 @@ interface AppState {
   weeklyPlan: WeeklyPlan;
   setMealPlanSlot: (day: keyof WeeklyPlan, mealType: 'breakfast' | 'lunch' | 'dinner', recipe?: Recipe) => void;
   clearWeeklyPlan: () => void;
+
+  customShoppingItems: CustomShoppingItem[];
+  addCustomShoppingItem: (item: CustomShoppingItem) => void;
+  removeCustomShoppingItem: (id: string) => void;
 
   checkedShoppingItems: Record<string, boolean>;
   toggleShoppingItem: (id: string) => void;
@@ -98,6 +105,12 @@ export const useAppStore = create<AppState>()(
         set({
           weeklyPlan: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} },
         }),
+
+      // If an older persisted workspace is missing this field, use its separate
+      // legacy grocery list. An explicit empty saved list never resurrects it.
+      customShoppingItems: legacyGroceries(),
+      addCustomShoppingItem: (item) => set((state) => ({ customShoppingItems: [item, ...state.customShoppingItems] })),
+      removeCustomShoppingItem: (id) => set((state) => ({ customShoppingItems: state.customShoppingItems.filter(item => item.id !== id) })),
 
       checkedShoppingItems: {},
       toggleShoppingItem: (id) =>

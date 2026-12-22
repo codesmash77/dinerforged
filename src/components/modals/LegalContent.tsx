@@ -22,7 +22,7 @@ export function LegalContent({ type, heading = 'h2' }: { type: LegalType; headin
           <div>
             <SectionHeading>1. Data Storage & Local-First Architecture</SectionHeading>
             <p>
-              All your custom recipes, meal plans, and pantry lists are stored locally on your device using browser LocalStorage and IndexedDB. We do not collect, store, or monetize your personal culinary data on external servers.
+              All your custom recipes, meal plans, and pantry lists are stored locally on your device using browser storage. We do not collect, store, or monetize your personal culinary data on external servers.
             </p>
           </div>
 
@@ -36,7 +36,7 @@ export function LegalContent({ type, heading = 'h2' }: { type: LegalType; headin
           <div>
             <SectionHeading>3. Third-Party AI Services</SectionHeading>
             <p>
-              When utilizing optional AI features (such as the AI Chef or Recipe OCR parser), prompts and images are securely processed via serverless proxies to OpenRouter / Groq API models without retaining personally identifiable information.
+              When utilizing optional AI features (such as the AI Chef or Recipe OCR parser), the online request forwards your question or recipe input to the configured OpenRouter service. Local Chef tips and structured text import do not use this service. If you choose Cloud reply or online recipe extraction, avoid including personal information. OpenRouter’s terms govern its processing.
             </p>
           </div>
         </>
@@ -59,7 +59,7 @@ export function LegalContent({ type, heading = 'h2' }: { type: LegalType; headin
           <div>
             <SectionHeading>2. User Responsibilities & Backups</SectionHeading>
             <p>
-              Because Dinerforged is built on a local-first architecture, you are responsible for maintaining backups of your local data. While we provide Google Drive backup tools, we are not liable for any data loss resulting from cleared browser storage or local device failures.
+              Because Dinerforged is built on a local-first architecture, you are responsible for maintaining backups of your local data. While we provide local backup files and optional Google Drive tools, we are not liable for any data loss resulting from cleared browser storage or local device failures.
             </p>
           </div>
 

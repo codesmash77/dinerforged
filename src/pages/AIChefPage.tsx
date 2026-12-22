@@ -1,206 +1,111 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Send, ChefHat, Bot, User, Loader2 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { findSmartSubstitute } from '../utils/vectorSearch';
+import { CHEF_QUESTION_LIMIT, localChefReply } from '../utils/vectorSearch';
 
-interface Message {
-  id: string;
-  sender: 'user' | 'chef';
-  text: string;
-  timestamp: string; 
-}
+type Mode = 'local' | 'cloud';
+interface Message { id: number; sender: 'user' | 'chef'; text: string; label?: string; }
+
+const examples = ['Heavy cream substitute', 'Why did my vegetables steam?', 'How to deglaze a pan'];
+const initial: Message = {
+  id: 0, sender: 'chef', label: 'Local tips',
+  text: 'Try a substitution or a basic cooking tip. Local replies come from a small built-in guide. Cloud AI is optional.',
+};
 
 export const AIChefPage: React.FC = () => {
   const isOnline = useOnlineStatus();
+  const [mode, setMode] = useState<Mode>('local');
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      sender: 'chef',
-      text: 'Hello! I am Chef Dinerforged. Ask me about ingredient substitutions, food science troubleshooting, or culinary techniques.',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const [busy, setBusy] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([initial]);
+  const request = useRef<AbortController | null>(null);
+  const chat = useRef<HTMLDivElement>(null);
+  const nextId = useRef(1);
+  const maxMessages = 25;
+  useEffect(() => () => { const current = request.current; request.current = null; current?.abort(); }, []);
+  useEffect(() => { const view = chat.current; if (view) view.scrollTop = view.scrollHeight; }, [messages, busy]);
 
-  const handleSendMessage = async (textToSend?: string) => {
-    const query = textToSend || input;
-    if (!query.trim() || isLoading) return;
-
-    const userMsg: Message = {
-      id: Date.now().toString(),
-      sender: 'user',
-      text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    if (!textToSend) setInput('');
-    setIsLoading(true);
-
-    // Offline Fallback using Vector Search Engine
-    if (!isOnline) {
-      setTimeout(() => {
-        const subResult = findSmartSubstitute(query);
-        let fallbackReply = 'You are currently offline. Running local flavor vector search engine...';
-        if (subResult) {
-          fallbackReply = `[Offline Mode] Best Substitute for "${query}": ${subResult.substitute}. (${subResult.reasoning})`;
-        }
-
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: (Date.now() + 1).toString(),
-            sender: 'chef',
-            text: fallbackReply,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ]);
-        setIsLoading(false);
-      }, 500);
+  const add = (sender: Message['sender'], text: string, label?: string) => {
+    const message = { id: nextId.current++, sender, text, label };
+    setMessages(old => [...old.slice(1 - maxMessages), message]);
+  };
+  async function send(text: string, chosen: Mode = mode) {
+    const query = text.trim();
+    if (!query || query.length > CHEF_QUESTION_LIMIT || request.current) return;
+    add('user', query);
+    setInput('');
+    if (chosen === 'local' || !isOnline) {
+      add('chef', localChefReply(query), 'Local tips');
       return;
     }
 
-    // Cloud Hybrid Endpoint Call with Safe Text/JSON Inspection
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     try {
-      const res = await fetch('/.netlify/functions/ai-chef', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: query }),
+      const reply = await fetch('/.netlify/functions/ai-chef', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: query }), signal: controller.signal,
       });
-
-      const responseText = await res.text();
-
-      // Guard against empty responses (e.g., 404 HTML page or unconfigured local serverless function)
-      if (!responseText || responseText.trim() === '') {
-        throw new Error('Serverless function returned an empty response. Verify your Netlify functions deployment or use "netlify dev".');
-      }
-
-      let data;
-      try {
-        data = JSON.parse(responseText);
-      } catch (parseErr) {
-        throw new Error(`Server returned invalid response format: ${responseText.slice(0, 80)}...`);
-      }
-
-      // Check if the serverless function responded with an HTTP error status
-      if (!res.ok) {
-        throw new Error(data.error || `Server responded with status ${res.status}`);
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          sender: 'chef',
-          text: data.reply || 'Chef is resting right now.',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          sender: 'chef',
-          text: err?.message ? `[Error]: ${err.message}` : 'Sorry, I encountered an error communicating with the serverless function.',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
+      if (!reply.ok) throw new Error('Remote reply unavailable.');
+      const value: unknown = await reply.json();
+      const answer = typeof value === 'object' && value && 'reply' in value ? value.reply : undefined;
+      if (typeof answer !== 'string' || !answer.trim() || answer.length > 12_000) throw new Error('Remote reply unavailable.');
+      if (request.current === controller) add('chef', answer.trim(), 'Cloud AI · review before using');
+    } catch {
+      if (request.current === controller) add('chef', 'Cloud AI is unavailable.\n\n' + localChefReply(query), 'Local tips');
     } finally {
-      setIsLoading(false);
+      window.clearTimeout(timeout);
+      if (request.current === controller) { request.current = null; setBusy(false); }
     }
-  };
+  }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 pb-24 flex flex-col h-[calc(100vh-5rem)]">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b pb-4 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-culinary-500 text-slate-950 font-bold">
-            <ChefHat className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">AI Chef Companion</h1>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {isOnline ? 'Hybrid Cloud (OpenRouter Llama 3.3)' : 'Offline Local Vector Engine'}
-            </span>
-          </div>
+    <div className="mx-auto max-w-4xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 df-chef">
+      <header className="flex items-center gap-3 border-b border-slate-300 pb-4 dark:border-slate-700">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-culinary-500 text-slate-950">
+          <ChefHat className="h-6 w-6" aria-hidden="true" />
         </div>
-      </div>
+        <div>
+          <p className="text-[.65rem] uppercase tracking-widest opacity-70">Kitchen companion</p>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">AI Chef Companion</h1>
+        </div>
+      </header>
+      <fieldset className="mt-3 rounded-lg border border-slate-300 p-2.5 dark:border-slate-700" disabled={busy}>
+        <legend className="px-1 text-xs font-semibold">Reply mode</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <label className="flex min-h-9 items-center gap-2 text-sm"><input type="radio" name="chef-mode" checked={mode === 'local' || !isOnline} onChange={() => setMode('local')} /> Local tips</label>
+          <label className="flex min-h-9 items-center gap-2 text-sm"><input type="radio" name="chef-mode" disabled={!isOnline} checked={mode === 'cloud' && isOnline} onChange={() => setMode('cloud')} /> Cloud AI</label>
+        </div>
+        <p className="text-xs">{!isOnline ? 'Offline: only built-in tips are available.' : mode === 'cloud' ? 'Sending a question shares it with the configured OpenRouter service. Do not include personal information.' : 'Built-in tips stay on this device. They are not generated by AI.'}</p>
+      </fieldset>
 
-      {/* Chat Messages */}
-      <div className="flex-1 overflow-y-auto space-y-4 py-4 pr-1">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex items-start gap-3 ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}
-          >
-            <div
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                msg.sender === 'user'
-                  ? 'bg-slate-900 text-white dark:bg-slate-700'
-                  : 'bg-culinary-500 text-slate-950 font-bold'
-              }`}
-            >
-              {msg.sender === 'user' ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+      <div ref={chat} role="log" aria-label="Chef conversation" aria-live="polite" aria-relevant="additions" tabIndex={0} className="df-chef-log my-3 min-h-28 space-y-3 overflow-y-auto pr-1">
+        {messages.map(msg => (
+          <div key={msg.id} className={`flex items-start gap-2 ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}>
+            <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${msg.sender === 'user' ? 'bg-slate-900 text-white dark:bg-slate-700' : 'bg-culinary-500 text-slate-950'}`}>
+              {msg.sender === 'user' ? <User className="h-4 w-4" aria-hidden="true" /> : <Bot className="h-4 w-4" aria-hidden="true" />}
             </div>
-
-            <div
-              className={`max-w-[80%] rounded-2xl p-4 text-sm leading-relaxed ${
-                msg.sender === 'user'
-                  ? 'bg-slate-900 text-white dark:bg-slate-800'
-                  : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 shadow-sm'
-              }`}
-            >
-              <p className="whitespace-pre-wrap">{msg.text}</p>
-              <span className="mt-1 block text-[10px] opacity-60 text-right">{msg.timestamp}</span>
+            <div className={`max-w-[85%] min-w-0 rounded-xl p-3 text-sm leading-relaxed ${msg.sender === 'user' ? 'bg-slate-900 text-white dark:bg-slate-800' : 'border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}`}>
+              {msg.label && <p className="mb-1 text-[.68rem] font-semibold uppercase tracking-wide opacity-75">{msg.label}</p>}
+              <p className="whitespace-pre-wrap break-words">{msg.text}</p>
             </div>
           </div>
         ))}
-
-        {isLoading && (
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-culinary-500" />
-            <span>Chef is thinking...</span>
-          </div>
-        )}
+        {busy && <p className="flex items-center gap-2 text-xs" role="status"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> Waiting for Cloud AI…</p>}
       </div>
 
-      {/* Quick Prompts */}
-      <div className="flex items-center gap-2 overflow-x-auto py-2 mb-2">
-        {['Heavy cream substitute', 'How to fix broken mayonnaise', 'Wine pairing for steak'].map((chip) => (
-          <button
-            key={chip}
-            onClick={() => handleSendMessage(chip)}
-            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors shrink-0"
-          >
-            {chip}
-          </button>
-        ))}
+      <div className="my-2 flex flex-wrap gap-2" aria-label="Try a local tip">
+        {examples.map(chip => <button key={chip} type="button" disabled={busy} onClick={() => void send(chip, 'local')} className="rounded-full border border-slate-400 px-3 py-2 text-xs font-semibold">{chip}</button>)}
       </div>
-
-      {/* Input Form */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSendMessage();
-        }}
-        className="flex items-center gap-2"
-      >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={isOnline ? 'Ask Chef anything...' : 'Ask for substitutions (Offline)...'}
-          className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900 dark:text-white"
-        />
-        <button
-          type="submit"
-          disabled={isLoading || !input.trim()}
-          className="rounded-xl bg-culinary-500 p-3 text-slate-950 disabled:opacity-50 hover:bg-culinary-400 transition-colors"
-        >
-          <Send className="h-5 w-5" />
+      <form onSubmit={event => { event.preventDefault(); void send(input); }} className="flex items-end gap-2">
+        <label className="min-w-0 flex-1 text-xs font-semibold">Your cooking question
+          <input type="text" maxLength={CHEF_QUESTION_LIMIT} value={input} onChange={event => setInput(event.target.value)} className="mt-1 block min-w-0 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-sm dark:bg-slate-900" />
+        </label>
+        <button type="submit" aria-label={mode === 'cloud' && isOnline ? 'Send to Cloud AI' : 'Get local tip'} disabled={busy || !input.trim()} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-culinary-500 px-3 text-xs font-semibold text-slate-950 disabled:opacity-50">
+          {mode === 'cloud' && isOnline ? <Sparkles className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+          {mode === 'cloud' && isOnline ? 'Cloud reply' : 'Get tip'}
         </button>
       </form>
     </div>

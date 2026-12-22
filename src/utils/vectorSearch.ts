@@ -1,63 +1,46 @@
-import { SubstituteRecommendation } from '../types';
+export const CHEF_QUESTION_LIMIT = 1200;
 
-// Pre-computed normalized flavor profiles [Sweet, Savory, Acid, Fat, Umami, Bitter]
-const FLAVOR_DATABASE: Record<string, number[]> = {
-  'plain yogurt':       [0.2, 0.3, 0.7, 0.5, 0.2, 0.1],
-  'heavy cream':        [0.3, 0.2, 0.1, 0.9, 0.2, 0.0],
-  'coconut cream':      [0.4, 0.2, 0.1, 0.85, 0.1, 0.1],
-  'pecorino romano':    [0.1, 0.9, 0.3, 0.6, 0.9, 0.2],
-  'parmesan cheese':    [0.1, 0.85, 0.2, 0.6, 0.95, 0.1],
-  'guanciale':          [0.1, 0.9, 0.0, 0.95, 0.8, 0.0],
-  'pancetta':           [0.1, 0.85, 0.0, 0.9, 0.75, 0.0],
-  'butter':             [0.1, 0.4, 0.0, 0.95, 0.2, 0.0],
-  'ghee':               [0.1, 0.5, 0.0, 0.98, 0.3, 0.0],
-  'olive oil':          [0.0, 0.3, 0.0, 0.9, 0.1, 0.2],
-};
+const substitutes = [
+  { keys: ['heavy cream', 'whipping cream'], substitute: 'unsweetened coconut cream', reasoning: 'For soups or sauces when a coconut note fits. It is not a reliable substitute for whipping or baking.' },
+  { keys: ['plain yogurt', 'plain yoghurt', 'greek yogurt', 'greek yoghurt'], substitute: 'plain sour cream', reasoning: 'Useful in a cold dip or topping. Taste before adding acid and do not assume the same result in baking.' },
+  { keys: ['pecorino romano', 'pecorino'], substitute: 'Parmesan', reasoning: 'Works as a grated topping where a milder flavour is fine. Taste before adding extra salt.' },
+  { keys: ['parmesan cheese', 'parmesan'], substitute: 'Pecorino Romano', reasoning: 'A sharper, often saltier grated topping. Start with less and taste.' },
+  { keys: ['guanciale'], substitute: 'pancetta', reasoning: 'A common pork alternative for rendered fat and savoury flavour. It changes the flavour and is not suitable for pork restrictions.' },
+  { keys: ['pancetta'], substitute: 'guanciale', reasoning: 'A pork alternative for rendering into a sauce. Its fat content and flavour differ.' },
+  { keys: ['butter'], substitute: 'olive oil', reasoning: 'An option for gently sautéing vegetables. It does not replace solid butter in pastry, frosting or creamed batters.' },
+  { keys: ['olive oil'], substitute: 'a neutral cooking oil', reasoning: 'Useful when the recipe uses oil for sautéing rather than for its flavour. This does not recreate the taste of olive oil.' },
+  { keys: ['lemon juice'], substitute: 'lime juice', reasoning: 'For adjusting a dressing or finishing a sauce to taste, not as a measured replacement in a tested canning recipe.' },
+  { keys: ['lime juice'], substitute: 'lemon juice', reasoning: 'For adjusting acidity in a dressing to taste. It will change the citrus flavour.' },
+  { keys: ['fresh parsley'], substitute: 'fresh chives', reasoning: 'An optional fresh garnish when a mild onion flavour fits. Use less at first.' },
+] as const;
 
-function cosineSimilarity(vecA: number[], vecB: number[]): number {
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
+const simplify = (input: string) => input.toLowerCase().normalize('NFKC').replace(/[^a-z0-9]+/g, ' ').trim();
 
-  for (let i = 0; i < vecA.length; i++) {
-    dotProduct += vecA[i] * vecB[i];
-    normA += vecA[i] * vecA[i];
-    normB += vecB[i] * vecB[i];
-  }
-
-  if (normA === 0 || normB === 0) return 0;
-  return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+export function findSmartSubstitute(ingredientName: string) {
+  if (ingredientName.length > CHEF_QUESTION_LIMIT) return null;
+  const clean = simplify(ingredientName);
+  if (!clean) return null;
+  const subject = clean.includes(' for ') ? clean.slice(clean.indexOf(' for ') + 5) : clean;
+  const matched = substitutes.flatMap(item => item.keys.map(key => ({ key, item })))
+    .filter(({key}) => (' ' + subject + ' ').includes(' ' + key + ' '))
+    .sort((a, b) => b.key.length - a.key.length)[0]?.item;
+  return matched ? { substitute: matched.substitute, reasoning: matched.reasoning } : null;
 }
 
-export function findSmartSubstitute(ingredientName: string): SubstituteRecommendation | null {
-  const cleanName = ingredientName.toLowerCase().trim();
-  let targetVector = FLAVOR_DATABASE[cleanName];
+const general = 'I can offer a few built-in cooking tips, not an answer to every question. Try “heavy cream substitute,” “why did my vegetables steam?” or “how to deglaze a pan.” Browse Techniques for more guides.';
 
-  // Partial match lookup
-  if (!targetVector) {
-    const matchedKey = Object.keys(FLAVOR_DATABASE).find((key) => cleanName.includes(key) || key.includes(cleanName));
-    if (matchedKey) targetVector = FLAVOR_DATABASE[matchedKey];
+export function localChefReply(question: string): string {
+  const clean = simplify(question);
+  if (!clean || question.length > CHEF_QUESTION_LIMIT) return general;
+  // No food safety determinations, allergy guarantees or storage/processing instructions.
+  if (/\b(allerg\w*|anaphyl\w*|intoleran\w*|coeliac|celiac|contamin\w*|pregnan\w*|spoil\w*|poison\w*|expired|mold|mould|unsafe|safe|safety|raw|canning|pasteuri[sz]\w*|gluten free)\b/.test(clean)) {
+    return 'Local Chef tips cannot assess food safety, allergies or personal dietary requirements. Check the ingredient labels and applicable food-safety guidance rather than relying on a substitution here.';
   }
-
-  if (!targetVector) return null;
-
-  let bestMatch = '';
-  let highestScore = -1;
-
-  for (const [candidate, vector] of Object.entries(FLAVOR_DATABASE)) {
-    if (candidate === cleanName) continue;
-    const score = cosineSimilarity(targetVector, vector);
-    if (score > highestScore) {
-      highestScore = score;
-      bestMatch = candidate;
-    }
-  }
-
-  return {
-    original: ingredientName,
-    substitute: bestMatch,
-    ratio: '1:1 ratio equivalent',
-    similarityScore: Math.round(highestScore * 100) / 100,
-    reasoning: `Matched via flavor vector cosine similarity (${Math.round(highestScore * 100)}% chemical/flavor profile match).`
-  };
+  if (/\b(deglaz\w*|brown bits)\b/.test(clean)) return 'When the pan is not smoking, move it off the heat and add a small splash of water or stock. Loosen the browned bits with a wooden utensil, then return to low heat if you want to reduce the sauce.';
+  if (/\b(steam\w*|soggy|browning|brown)\b/.test(clean) && /\b(vegetable\w*|mushroom\w*|pan)\b/.test(clean)) return 'A crowded pan traps steam. Pat the vegetables dry, leave space between pieces, and cook in batches so moisture can escape. Let one side colour before stirring.';
+  if (/\b(sauce|dressing)\b/.test(clean) && /\b(split|separat\w*|emulsi\w*)\b/.test(clean)) return 'For a separated vinaigrette, whisk the watery ingredients first, then drizzle in the oil while whisking. This tip is for dressings, not a way to make a questionable sauce safe.';
+  const substituteIntent = /\b(substitut\w*|replac\w*|instead|alternative|swap|out of|don t have)\b/.test(clean);
+  const direct = substitutes.some(item => item.keys.some(key => key === clean));
+  const parsed = substituteIntent || direct ? findSmartSubstitute(question) : null;
+  return parsed ? 'Try ' + parsed.substitute + '. ' + parsed.reasoning : general;
 }

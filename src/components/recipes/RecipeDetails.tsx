@@ -60,7 +60,7 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
                         </div>
                         {sub && (
                           <div className="df-recipe-detail-sub">
-                            Possible substitute: <strong>{sub.substitute}</strong> (estimated flavor similarity)
+                            Possible substitute: <strong>{sub.substitute}</strong>  — {sub.reasoning}
                           </div>
                         )}
                       </div>

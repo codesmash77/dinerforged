@@ -4,35 +4,22 @@ import { useAppStore } from '../store/useAppStore';
 import { aggregateRecipeIngredients } from '../utils/aggregator';
 import { Recipe } from '../types';
 
-import { combineShoppingItems, deleteCustomShoppingItem, readCustomShoppingItems, shoppingListText, type CustomShoppingItem } from '../utils/shoppingList';
+import { combineShoppingItems, shoppingListText, type CustomShoppingItem } from '../utils/shoppingList';
 
 export const ShoppingListPage: React.FC = () => {
-  const { weeklyPlan, checkedShoppingItems, toggleShoppingItem, clearCheckedShoppingItems } = useAppStore();
+  const { weeklyPlan, checkedShoppingItems, toggleShoppingItem, clearCheckedShoppingItems, customShoppingItems: customItems, addCustomShoppingItem, removeCustomShoppingItem } = useAppStore();
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const copyReset = useRef<number>();
   useEffect(() => () => window.clearTimeout(copyReset.current), []);
-
-  const [customItems, setCustomItems] = useState<CustomShoppingItem[]>(() => {
-    try { return readCustomShoppingItems(window.localStorage); }
-    catch { return []; }
-  });
 
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('Pantry & Household');
   const [newItemAmount, setNewItemAmount] = useState('1');
   const [newItemUnit, setNewItemUnit] = useState('');
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('dinerforged_custom_shopping', JSON.stringify(customItems));
-    } catch (e) {
-      console.error('Failed to save custom shopping items:', e);
-    }
-  }, [customItems]);
-
   const handleAddCustomItem = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newItemName.trim()) return;
+    if (!newItemName.trim() || customItems.length >= 2000) return;
 
     const newItem: CustomShoppingItem = {
       id: `custom-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
@@ -42,12 +29,12 @@ export const ShoppingListPage: React.FC = () => {
       unit: newItemUnit.trim() || '',
     };
 
-    setCustomItems((items) => [newItem, ...items]);
+    addCustomShoppingItem(newItem);
     setNewItemName('');
   };
 
   const handleRemoveCustomItem = (id: string) => {
-    setCustomItems((items) => deleteCustomShoppingItem(items, id));
+    removeCustomShoppingItem(id);
   };
 
   // Safely extract all recipes assigned across the weekly plan
@@ -142,7 +129,7 @@ export const ShoppingListPage: React.FC = () => {
           <input
             type="text"
             required
-            aria-label="Item name"
+            aria-label="Item name" maxLength={160}
             value={newItemName}
             onChange={(e) => setNewItemName(e.target.value)}
             placeholder="Item name (e.g., Milk, Eggs, Coffee)..."
@@ -150,7 +137,7 @@ export const ShoppingListPage: React.FC = () => {
           />
           <input
             type="text"
-            aria-label="Category"
+            aria-label="Category" maxLength={80}
             value={newItemCategory}
             onChange={(e) => setNewItemCategory(e.target.value)}
             placeholder="Category (e.g., Dairy)"
@@ -158,7 +145,7 @@ export const ShoppingListPage: React.FC = () => {
           />
           <input
             type="text"
-            aria-label="Quantity"
+            aria-label="Quantity" maxLength={40}
             value={newItemAmount}
             onChange={(e) => setNewItemAmount(e.target.value)}
             placeholder="Qty"
@@ -166,7 +153,7 @@ export const ShoppingListPage: React.FC = () => {
           />
           <input
             type="text"
-            aria-label="Unit (optional)"
+            aria-label="Unit (optional)" maxLength={40}
             value={newItemUnit}
             onChange={(e) => setNewItemUnit(e.target.value)}
             placeholder="Unit (optional)"

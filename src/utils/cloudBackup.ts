@@ -1,3 +1,4 @@
+import type { CustomShoppingItem } from './shoppingList';
 import type { Ingredient, Recipe, Technique, Utensil, WeeklyPlan } from '../types';
 
 export type CloudWorkspace = {
@@ -6,6 +7,7 @@ export type CloudWorkspace = {
   savedRecipeIds: string[];
   weeklyPlan: WeeklyPlan;
   checkedShoppingItems: Record<string, boolean>;
+  customShoppingItems?: CustomShoppingItem[];
   customTechniques: Technique[];
   customUtensils: Utensil[];
 };
@@ -58,6 +60,14 @@ function utensil(v: unknown): v is Utensil {
     (v.careTips === undefined || within(v.careTips,500,line=>text(line)));
 }
 
+function shopping(v: unknown): v is CustomShoppingItem[] {
+  if (!within(v,2000,item => obj(item) && id(item.id) &&
+     String(item.id).startsWith('custom-') && nonempty(item.name,160) &&
+     nonempty(item.category,80) && text(item.amount,40) && text(item.unit,40))) return false;
+  const items = v as CustomShoppingItem[];
+  return new Set(items.map(i => i.id)).size === items.length;
+}
+
 function weekly(v: unknown): v is WeeklyPlan {
   return obj(v) && Object.keys(v).length === DAYS.length && DAYS.every(day => {
     const slot = v[day];
@@ -67,11 +77,11 @@ function weekly(v: unknown): v is WeeklyPlan {
 }
 
 export function makeCloudSnapshot(state: CloudWorkspace, savedAt = new Date().toISOString()): CloudSnapshot {
-  const {customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customTechniques,customUtensils}=state;
+  const {customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customShoppingItems,customTechniques,customUtensils}=state;
   // Detach mutable references and elide undefined optional meal slots, matching
   // the actual JSON format saved to Drive. Never copy preferences or functions.
   const candidate = JSON.parse(JSON.stringify({format:'dinerforged-workspace',version:1,savedAt,
-    workspace:{customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customTechniques,customUtensils}}));
+    workspace:{customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customShoppingItems,customTechniques,customUtensils}}));
   readCloudSnapshot(candidate);
   return candidate as CloudSnapshot;
 }
@@ -83,14 +93,14 @@ export function readCloudSnapshot(input: unknown): CloudWorkspace {
   }
   const w = input.workspace;
   if (!within(w.customRecipes,2500,recipe) || !within(w.deletedRecipeIds,15000,id) || !within(w.savedRecipeIds,15000,id) ||
-      !weekly(w.weeklyPlan) || !obj(w.checkedShoppingItems) || Object.keys(w.checkedShoppingItems).length > 20000 ||
+      !weekly(w.weeklyPlan) || (w.customShoppingItems !== undefined && !shopping(w.customShoppingItems)) || !obj(w.checkedShoppingItems) || Object.keys(w.checkedShoppingItems).length > 20000 ||
       !Object.entries(w.checkedShoppingItems).every(([key,value])=>id(key)&&typeof value === 'boolean') ||
       !within(w.customTechniques,2500,technique) || !within(w.customUtensils,2500,utensil)) {
     throw new Error('The backup contains missing or invalid workspace data. No local data was changed.');
   }
-  const {customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customTechniques,customUtensils} = w;
+  const {customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customShoppingItems,customTechniques,customUtensils} = w;
   // Return a detached whitelist; unrecognized fields never reach the store.
-  return JSON.parse(JSON.stringify({customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customTechniques,customUtensils})) as CloudWorkspace;
+  return JSON.parse(JSON.stringify({customRecipes,deletedRecipeIds,savedRecipeIds,weeklyPlan,checkedShoppingItems,customShoppingItems,customTechniques,customUtensils})) as CloudWorkspace;
 }
 
 export async function replaceCloudWorkspace(

@@ -47,7 +47,7 @@ export const Navbar: React.FC = () => {
                 <Download aria-hidden="true" />
               </button>
             )}
-            <button type="button" onClick={() => setIsCloudSyncOpen(true)} className="df-icon-control" aria-label="Cloud backup" title="Cloud backup">
+            <button type="button" onClick={() => setIsCloudSyncOpen(true)} className="df-icon-control" aria-label="Workspace backup" title="Workspace backup">
               <Cloud aria-hidden="true" />
             </button>
             <button type="button" onClick={toggleDarkMode} className="df-icon-control" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Light mode' : 'Dark mode'}>
@@ -56,7 +56,7 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
       </header>
-      <CloudSyncModal isOpen={isCloudSyncOpen} onClose={() => setIsCloudSyncOpen(false)} onRestoreState={() => window.location.reload()} />
+      <CloudSyncModal isOpen={isCloudSyncOpen} onClose={() => setIsCloudSyncOpen(false)} />
     </>
   );
 };

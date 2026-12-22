@@ -7,7 +7,10 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Leave an update waiting while this kitchen session is open. It
+      // activates after the old app is closed, not halfway through cooking.
+      registerType: 'prompt',
+      workbox: { skipWaiting: false, clientsClaim: true },
       injectRegister: null,
       includeAssets: ['forge-icon.svg', 'recipe-cover-fallback.svg', 'diner-theme.js', 'diner-ink-field.svg', 'fonts/diner-display.woff', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {

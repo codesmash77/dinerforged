@@ -18,7 +18,7 @@ const guide = [
   { id:'time', title:'Time a dish or ask a cooking question', href:'/ai-chef', link:'Open AI Chef',
     body:'Open the floating Kitchen timer for presets, start, pause, and adjustments. AI Chef can offer cooking ideas and substitutions when its online service is available; it may also use local substitution suggestions. Treat suggestions as a starting point and check them yourself.' },
   { id:'settings', title:'Theme, install, and backup', href:'/', link:'Return to the kitchen',
-    body:'Switch between light and dark in the header. If your browser offers installation, use Install DinerForged or its Add to Home Screen option. This browser keeps your workspace locally. Cloud backup is optional and requires a working Google Drive sign-in; review the restore prompt before replacing local data.' },
+    body:'Switch between light and dark in the header. If your browser offers installation, use Install DinerForged or its Add to Home Screen option. This browser keeps your workspace locally. Download a private JSON backup from Workspace backup without signing in. Google Drive is optional. Review the restore prompt before replacing local data.' },
 ] as const;
 
 function wasDismissed() {

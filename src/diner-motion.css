@@ -95,3 +95,6 @@
   .df-drawer[open],.df-colophon:is(:hover,:focus-within) .df-seal-ember { translate:none; transform:none; }
   .df-colophon:is(:hover,:focus-within) .df-seal-orbit,.df-recipe-card:hover .df-recipe-media img { transform:none; }
 }
+
+/* Leave the Composer reachable above the dock on compact and landscape screens. */
+.df-chef-log{max-block-size:clamp(10rem,43dvh,31rem);overscroll-behavior:contain}

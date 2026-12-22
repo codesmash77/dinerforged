@@ -45,3 +45,14 @@ test('does not report successful restore when persistence fails',async()=>{
   const snapshot=makeCloudSnapshot(initial());
   await assert.rejects(()=>replaceCloudWorkspace(snapshot,()=>true,()=>{throw new Error('Quota exceeded');}),/Quota exceeded/);
 });
+
+test('manual grocery backups validate unique IDs and leave missing legacy data absent', () => {
+  const basic = makeCloudSnapshot({
+    customRecipes:[], deletedRecipeIds:[], savedRecipeIds:[], weeklyPlan:{mon:{},tue:{},wed:{},thu:{},fri:{},sat:{},sun:{}}, checkedShoppingItems:{}, customTechniques:[], customUtensils:[],
+  });
+  assert.equal(Object.hasOwn(readCloudSnapshot(basic),'customShoppingItems'),false);
+  const item={id:'custom-fixture',name:'Fresh pears',category:'Produce',amount:'2',unit:'pieces'};
+  assert.deepEqual(makeCloudSnapshot({...basic.workspace,customShoppingItems:[item]}).workspace.customShoppingItems,[item]);
+  assert.throws(()=>readCloudSnapshot({...basic,workspace:{...basic.workspace,customShoppingItems:[item,item]}}),/invalid workspace/);
+  assert.throws(()=>readCloudSnapshot({...basic,workspace:{...basic.workspace,customShoppingItems:[{...item,amount:7}]}}),/invalid workspace/);
+});
