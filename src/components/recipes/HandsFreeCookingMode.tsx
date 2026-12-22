@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useId, useLayoutEffect
 import { X, ChevronLeft, ChevronRight, Mic, Play, Pause, RotateCcw, Volume2, AlertCircle } from 'lucide-react';
 import { Recipe } from '../../types';
 import { useRecipeVoice } from '../../hooks/useRecipeVoice';
+import { beginCookingTimer, cookingSeconds, readCookingTimer, saveCookingTimer, toggleCookingTimer } from '../../utils/cookingTimer';
 
 type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type CookingRecognition = {
@@ -39,8 +40,14 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
   const [currentStep, setCurrentStep] = useState(0);
   const [voiceState, setVoiceState] = useState<VoiceState>('off');
   const [micError, setMicError] = useState<string | null>(null);
-  const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
-  const [isTimerActive, setIsTimerActive] = useState(false);
+  const [timer, setTimer] = useState(() => readCookingTimer(recipe.id));
+  const [timerSeconds, setTimerSeconds] = useState(() => cookingSeconds(timer, Date.now()));
+  const isTimerActive = timer !== null && 'endAt' in timer && (timerSeconds || 0) > 0;
+  const changeTimer = (next: ReturnType<typeof readCookingTimer>) => {
+    saveCookingTimer(recipe.id, next);
+    setTimer(next);
+    setTimerSeconds(cookingSeconds(next, Date.now()));
+  };
   const { speak, stop: stopSpeech, isSpeaking } = useRecipeVoice();
   const recognizer = useRef<CookingRecognition | null>(null);
   const voiceWanted = useRef(false);
@@ -161,24 +168,22 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
     setVoiceState('off');
   };
 
-  // Timer countdown hook
+  // Derive elapsed time from the deadline, not interval count. Reopening
+  // the same recipe in this tab restores its running or paused timer.
   useEffect(() => {
-    let interval: any = null;
-    if (isTimerActive && timerSeconds !== null && timerSeconds > 0) {
-      interval = setInterval(() => {
-        setTimerSeconds((prev) => (prev !== null ? prev - 1 : 0));
-      }, 1000);
-    } else if (timerSeconds === 0) {
-      setIsTimerActive(false);
-    }
-    return () => clearInterval(interval);
-  }, [isTimerActive, timerSeconds]);
+    if (!isTimerActive) return;
+    const update = () => {
+      if (!document.hidden) setTimerSeconds(cookingSeconds(timer, Date.now()));
+    };
+    const id = window.setInterval(update, 250);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [isTimerActive, timer]);
 
-  const startQuickTimer = (mins: number) => {
-    setTimerSeconds(mins * 60);
-    setIsTimerActive(true);
-  };
-
+  const startQuickTimer = (minutes: number) => changeTimer(beginCookingTimer(minutes, Date.now()));
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -195,12 +200,12 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
       className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none flex-col overflow-y-auto bg-slate-950 p-4 text-white open:flex md:p-12"
     >
       {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="min-w-0 flex-1 basis-36 break-words">
           <span className="text-xs font-semibold uppercase tracking-widest text-culinary-500">Hands-Free Cooking Mode</span>
           <h2 id={headingId} className="text-xl md:text-2xl font-bold">{recipe.title}</h2>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:gap-3">
           {supportsRecognition && (voiceState === 'off' ? (
             <button type="button" onClick={activateVoiceControl} className="flex items-center gap-2 rounded-full bg-culinary-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-culinary-400">
               <Mic aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -214,7 +219,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
               <button type="button" onClick={deactivateVoiceControl} className="rounded-full bg-slate-800 px-3 py-2 font-bold text-white">Turn off voice</button>
             </div>
           ))}
-          <button type="button" aria-label="Close cooking mode" data-cooking-close onClick={dismissCooking} className="rounded-full bg-slate-800 p-2 text-slate-300 hover:bg-slate-700">
+          <button type="button" aria-label="Close cooking mode" data-cooking-close onClick={dismissCooking} className="shrink-0 rounded-full bg-slate-800 p-2 text-slate-300 hover:bg-slate-700">
             <X className="h-6 w-6" />
           </button>
         </div>
@@ -231,8 +236,8 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
       )}
 
       {/* Main Step Viewer */}
-      <div className="flex-1 flex flex-col justify-center max-w-4xl mx-auto my-8">
-        <div className="flex items-center justify-between mb-2">
+      <div className="mx-auto my-6 flex w-full min-w-0 max-w-4xl flex-1 flex-col justify-center sm:my-8">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="text-culinary-400 text-lg font-bold">
             Step {currentStep + 1} of {instructionsList.length}
           </div>
@@ -245,19 +250,20 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
             <span>Repeat Step</span>
           </button>
         </div>
-        <p className="text-2xl md:text-4xl font-medium leading-relaxed tracking-wide text-slate-100">
+        <p className="break-words text-2xl font-medium leading-relaxed tracking-wide text-slate-100 md:text-4xl">
           {instructionsList[currentStep]}
         </p>
 
         {/* Dynamic Timer Widget */}
-        <div className="mt-8 p-4 rounded-xl border border-slate-800 bg-slate-900/60 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-400">Quick Timer:</span>
+        <div className="mt-7 flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Cooking quick timer presets">
+            <span className="w-full text-sm font-semibold text-slate-300 sm:w-auto sm:pr-1">Quick timer</span>
             {[3, 5, 10, 15].map((m) => (
               <button
                 key={m}
+                type="button"
                 onClick={() => startQuickTimer(m)}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700 text-culinary-400"
+                className="min-h-10 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-culinary-400 hover:bg-slate-700"
               >
                 +{m}m
               </button>
@@ -265,27 +271,34 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
           </div>
 
           {timerSeconds !== null && (
-            <div className="flex items-center gap-3">
-              <span className="text-2xl font-mono font-bold text-culinary-400">{formatTimer(timerSeconds)}</span>
+            <div className="flex max-w-full flex-wrap items-center gap-2" role="group" aria-label="Active cooking timer">
+              <span role="timer" className="font-mono text-xl font-bold text-culinary-400">{formatTimer(timerSeconds)}</span>
               <button
-                onClick={() => setIsTimerActive(!isTimerActive)}
-                className="rounded-lg bg-culinary-500 p-2 text-slate-950 font-bold"
+                type="button"
+                aria-label={isTimerActive ? "Pause cooking timer" : "Resume cooking timer"}
+                disabled={timerSeconds === 0}
+                onClick={() => timer && changeTimer(toggleCookingTimer(timer, Date.now()))}
+                className="min-h-10 min-w-10 rounded-lg bg-culinary-500 p-2 disabled:opacity-50 text-slate-950 font-bold"
               >
-                {isTimerActive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                {isTimerActive ? <Pause className="mx-auto h-4 w-4" aria-hidden="true" /> : <Play className="mx-auto h-4 w-4" aria-hidden="true" />}
               </button>
               <button
-                onClick={() => { setTimerSeconds(null); setIsTimerActive(false); }}
-                className="rounded-lg bg-slate-800 p-2 text-slate-400 hover:bg-slate-700"
+                type="button"
+                aria-label="Clear cooking timer"
+                onClick={() => changeTimer(null)}
+                className="min-h-10 min-w-10 rounded-lg bg-slate-800 p-2 text-slate-400 hover:bg-slate-700"
               >
-                <RotateCcw className="h-4 w-4" />
+                <RotateCcw className="mx-auto h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}
         </div>
+        {timerSeconds === 0 && <p role="status" className="mt-2 text-xs font-semibold text-culinary-300">Cooking timer complete.</p>}
+        <p className="mt-2 text-xs text-slate-400">This visual timer stays with this recipe while this tab is open. The floating Kitchen timer is separate.</p>
       </div>
 
       {/* Bottom Step Navigation */}
-      <div className="flex items-center justify-between border-t border-slate-800 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4">
         <button
           onClick={() => setCurrentStep((prev) => Math.max(0, prev - 1))}
           disabled={currentStep === 0}

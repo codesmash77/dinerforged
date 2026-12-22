@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict'),req=require('node:module').createRequire(process.env.BROWSER_PACKAGE||'/tmp/pf-guide-browser/package.json');
+const {chromium}=req('playwright-core'),bin=req('@sparticuz/chromium').default;
+const url=process.env.DF_URL||'http://127.0.0.1:4279';
+(async()=>{const b=await chromium.launch({executablePath:await bin.executablePath(),args:bin.args.filter(x=>x!=='--single-process').concat(url.startsWith('https:')?['--ignore-certificate-errors']:[]),proxy:url.startsWith('https:')&&process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY}:undefined});try{
+ for(const width of [320,390,1440]){
+ const c=await b.newContext({viewport:{width,height:790},reducedMotion:'reduce',ignoreHTTPSErrors:true});
+ await c.route('**/*',r=>r.request().url().startsWith(url+'/')&&!r.request().url().includes('/.netlify/functions/')?r.continue():r.abort());
+ const p=await c.newPage();p.setDefaultTimeout(15000);
+ await p.goto(url+'/',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>navigator.serviceWorker.controller,{},{timeout:45000});
+ await c.setOffline(true);await p.reload();await p.getByRole('heading',{name:/World Recipes/}).waitFor();
+ const card=p.locator('.df-recipe-card').first(), title=await card.locator('h3').innerText();
+ await card.getByRole('button',{name:'Bookmark Recipe'}).click();
+ await p.goto(url+'/favorites',{waitUntil:'domcontentloaded'});await p.getByText(title,{exact:true}).waitFor();
+ await p.getByRole('button',{name:title,exact:true}).click();
+ const recipe=p.getByRole('dialog').last();
+ const amounts=recipe.locator('.df-recipe-detail-quantity').first(),before=await amounts.innerText();
+ await recipe.getByRole('button',{name:'Increase Servings'}).click();assert.notEqual(await amounts.innerText(),before);
+ await recipe.getByRole('button',{name:'Start Cooking Mode'}).click();const cook=p.getByRole('dialog').last();
+ await cook.getByText(/Step 1 of /).waitFor();
+ await cook.getByRole('button',{name:/Next/}).click();await cook.getByText(/Step 2 of /).waitFor();
+ const fit=async()=>assert(await cook.evaluate(d=>d.scrollWidth<=d.clientWidth),'cooking dialog horizontal overflow at '+width);
+ await fit();
+ await cook.getByRole('button',{name:'+3m',exact:true}).click();
+ await fit();
+ await cook.getByRole('button',{name:'Pause cooking timer'}).click();
+ const paused=await cook.getByRole('timer').textContent();
+ await cook.getByRole('button',{name:'Close cooking mode'}).click();
+ await p.getByRole('button',{name:'Close recipe'}).click();
+ await p.getByRole('button',{name:title,exact:true}).click();
+ await p.getByRole('button',{name:'Start Cooking Mode'}).click();
+ assert.equal(await cook.getByRole('timer').textContent(),paused);
+ await cook.getByRole('button',{name:'Resume cooking timer'}).click();
+ await cook.getByRole('button',{name:'Clear cooking timer'}).click();
+ assert.equal(await cook.getByRole('timer').count(),0);
+ await fit();
+ const measure=await cook.evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,viewport:innerWidth}));
+ console.log(width+'px cooking dialog after timer state changes:',measure);
+ await cook.getByRole('button',{name:'Close cooking mode'}).click();
+ await p.getByRole('button',{name:'Close recipe'}).click();
+ await p.getByRole('button',{name:'Kitchen timer',exact:true}).click();
+ await p.getByRole('button',{name:'Eggs · 3m',exact:true}).click();
+ await p.getByRole('button',{name:'Close kitchen timer',exact:true}).click();
+ await p.getByRole('button',{name:'Timer running',exact:true}).waitFor();
+ console.log('PASS: '+width+'px offline favorite, serving adjustment, cooking steps, timer pause/reopen/resume/clear, separate global timer.');
+ await c.close();
+ }
+ }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
