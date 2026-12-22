@@ -54,3 +54,6 @@ Clearly labelled recipe text works entirely in the browser: write the title on t
 - `src/pages` and `src/components`: recipe browsing, planning, shopping, and cooking UI.
 - `src/store` and `src/utils`: local state, ingredient aggregation, serving calculations, and planning helpers.
 - `netlify/functions`: server-side AI endpoints.
+
+## App updates
+Open **App updates** in the footer. **Check for updates** requests a small same-origin release manifest over the network (it is deliberately not cached by Workbox). **Install update** downloads the newer offline shell and, if an old app window is open, leaves it waiting. Finish cooking, save drafts, close every DinerForged tab and installed window, and reopen to activate naturally. We never send a force-activation message or auto-reload over a kitchen session. Explicit **Reload** is blocked while a recipe dialog, an active or paused kitchen timer, a non-recipe workspace, or a waiting worker is present. This protects unsaved inputs; your persisted recipes, plan, bookmarks and shopping list remain on the device. On browsers without service workers a plain website reload is offered.

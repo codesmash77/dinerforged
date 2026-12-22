@@ -46,6 +46,7 @@ export const SmartKitchenAssistant: React.FC = () => {
   const [timeLeft, setTimeLeft] = useState(300);
   const [initialDuration, setInitialDuration] = useState(300);
   const [isRunning, setIsRunning] = useState(false);
+  const [timerEngaged,setTimerEngaged]=useState(false);
   const [timerLabel, setTimerLabel] = useState('General Cooking');
 
   React.useLayoutEffect(() => {
@@ -132,6 +133,7 @@ export const SmartKitchenAssistant: React.FC = () => {
     if (next > 0) return;
     deadline.current = null;
     setIsRunning(false);
+    setTimerEngaged(false);
 
     const ctx = audio.current;
     if (!ctx || ctx.state !== 'running') return;
@@ -159,6 +161,7 @@ export const SmartKitchenAssistant: React.FC = () => {
   useEffect(() => () => { void audio.current?.close().catch(() => {}); audio.current = null; }, []);
 
   const setPresetTimer = (seconds: number, label: string) => {
+    setTimerEngaged(true);
     unlockChime();
     setInitialDuration(seconds);
     setTimeLeft(seconds);
@@ -175,6 +178,7 @@ export const SmartKitchenAssistant: React.FC = () => {
       setIsRunning(false);
       return;
     }
+    setTimerEngaged(true);
     unlockChime();
     const seconds = timeLeft || initialDuration;
     setTimeLeft(seconds);
@@ -183,6 +187,7 @@ export const SmartKitchenAssistant: React.FC = () => {
   };
 
   const adjustTime = (amount: number) => {
+    setTimerEngaged(true);
     if (deadline.current === null) {
       setTimeLeft((prev) => Math.max(0, prev + amount));
       return;
@@ -205,6 +210,7 @@ export const SmartKitchenAssistant: React.FC = () => {
       <div
         ref={widgetRef}
         className="df-timer-widget"
+        data-diner-timer-busy={String(isOpen || timerEngaged || isRunning)}
         style={space ? { left: position.x * space.x, top: position.y * space.y, right: "auto", bottom: "auto" } : undefined}
         onKeyDown={(event) => {
           if (!isOpen || event.key !== 'Escape') return;
@@ -315,6 +321,7 @@ export const SmartKitchenAssistant: React.FC = () => {
                 onClick={() => {
                   deadline.current = null;
                   setIsRunning(false);
+                  setTimerEngaged(false);
                   setTimeLeft(initialDuration);
                 }}
                 aria-label="Reset timer"

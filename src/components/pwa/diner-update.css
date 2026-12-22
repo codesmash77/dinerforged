@@ -1,0 +1,8 @@
+.df-update { width:100%; max-width:25rem; border-top:1px solid var(--df-line); color:var(--df-muted); font-size:.77rem; margin-top:.2rem; }
+.df-update summary { min-height:44px; align-content:center; cursor:pointer; color:var(--df-rune); font-weight:700; }
+.df-update-build,.df-update-status{margin:.15rem 0 .45rem;overflow-wrap:anywhere}
+.df-update-actions{display:flex;flex-wrap:wrap;gap:.35rem}
+.df-update-actions button{min-height:44px; border:1px solid var(--df-line); border-radius:.4rem; color:var(--df-ink); padding:.3rem .55rem; font:inherit; font-weight:650; background:transparent;}
+.df-update-actions button:focus-visible{outline:2px solid var(--df-sigil);outline-offset:2px}
+.df-update-actions button:disabled{opacity:.55;cursor:default}
+.df-update-actions button:hover:not(:disabled){border-color:var(--df-sigil)}

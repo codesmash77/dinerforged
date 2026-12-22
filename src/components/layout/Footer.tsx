@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { LegalModal } from '../modals/LegalModal';
 import { legalTitle, type LegalType } from '../modals/LegalContent';
 import './forge-colophon.css';
+import { DinerUpdatePanel } from '../pwa/DinerUpdatePanel';
 
 export function Footer() {
   const opener = useRef<HTMLAnchorElement | null>(null);
@@ -42,6 +43,7 @@ export function Footer() {
               </Link>
             ))}
           </nav>
+          <DinerUpdatePanel />
           <p className="df-colophon-credit">
             <span>© {new Date().getFullYear()}</span>
             <a href="https://github.com/codesmash77" target="_blank" rel="noopener noreferrer">

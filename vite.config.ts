@@ -2,15 +2,36 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// Public release manifest is network-only; Workbox must never precache it.
+// Deterministic fingerprint includes app source, public assets and build config.
+const hash = createHash('sha256');
+function hashFolder(dir: string) {
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name.localeCompare(b.name,'en'))) {
+    const file=join(dir,entry.name);
+    if(entry.isDirectory())hashFolder(file);
+    else if(entry.isFile()){hash.update(file+'\0');hash.update(readFileSync(file));hash.update('\0');}
+  }
+}
+for(const dir of ['src','public','shared','netlify'])hashFolder(dir);
+for(const file of ['vite.config.ts','index.html','package.json','package-lock.json','netlify.toml']){
+ hash.update(file+'\0');hash.update(readFileSync(file));hash.update('\0');
+}
+const release=hash.digest('hex').slice(0,16);
 
 export default defineConfig({
+  define: { __DINER_BUILD__: JSON.stringify(release) },
   plugins: [
     react(),
+    { name:'diner-release-manifest', generateBundle(){this.emitFile({type:'asset',fileName:'version.json',source:JSON.stringify({build:release})+'\n'});} },
     VitePWA({
       // Leave an update waiting while this kitchen session is open. It
       // activates after the old app is closed, not halfway through cooking.
       registerType: 'prompt',
-      workbox: { skipWaiting: false, clientsClaim: true },
+      workbox: { skipWaiting: false, clientsClaim: true, globIgnores: ['**/version.json'] },
       injectRegister: null,
       includeAssets: ['forge-icon.svg', 'recipe-cover-fallback.svg', 'diner-theme.js', 'diner-ink-field.svg', 'fonts/diner-display.woff', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {

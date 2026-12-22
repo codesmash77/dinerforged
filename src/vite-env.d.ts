@@ -15,3 +15,4 @@ interface Window {
     };
   };
 }
+declare const __DINER_BUILD__: string;
