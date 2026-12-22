@@ -1,5 +1,7 @@
 import type { Config } from '@netlify/functions';
 import { boundedJson, JsonSizeError } from '../../shared/boundedJson';
+import { chefSafetyNote } from '../../shared/chefGuidance';
+import { chefModel, chefSystemPrompt } from '../../shared/chefPrompt';
 
 export const config: Config = {
   path: '/.netlify/functions/ai-chef',
@@ -29,6 +31,10 @@ export default async function handler(request: Request) {
     : json(400, { error: 'Enter a question for AI Chef.' });
   }
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 6000) return json(400, { error: 'Enter a question under 6,000 characters.' });
+  const safeNote = chefSafetyNote(prompt);
+  if (safeNote) return json(200,{reply:safeNote,source:'safety-reference'});
+  const model = chefModel(process.env.DINER_CHEF_MODEL);
+  if (!model) return json(503,{error:'The configured free Chef model is unavailable. Local tips still work.'});
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return json(503, { error: 'Online AI Chef is unavailable, but local cooking suggestions still work.' });
 
@@ -41,9 +47,10 @@ export default async function handler(request: Request) {
         'X-Title': 'DinerForged AI Chef', 'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'openrouter/free',
+        model,
+        provider: { data_collection: 'deny', max_price: { prompt: 0, completion: 0, request: 0 } },
         messages: [
-          { role: 'system', content: 'You are Chef DinerForged. Give concise, clear cooking suggestions, substitutions, and troubleshooting guidance. Explain uncertainty and do not guess food-safety thresholds.' },
+          { role: 'system', content: chefSystemPrompt(prompt) },
           { role: 'user', content: prompt.trim() },
         ],
         max_tokens: 700,

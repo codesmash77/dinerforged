@@ -17,3 +17,11 @@ test('local tips admit boundaries and do not provide safety or allergy assurance
  assert.doesNotMatch(localChefReply('I have an allergy, can I replace heavy cream?'),/coconut cream/);
  assert.match(localChefReply('Tell a joke'),/built-in cooking tips/);
 });
+test('curated substitution and emulsion repair are explicit about uses and safety',()=>{
+ assert.match(localChefReply('Heavy cream substitute'),/¾ cup whole milk \+ ¼ cup melted unsalted butter/);
+ assert.match(localChefReply('Heavy cream substitute'),/will not whip reliably/);
+ assert.match(localChefReply('Fix broken mayonnaise'),/pasteurized eggs/);
+ assert.match(localChefReply('Fix broken mayonnaise'),/improves texture, not food safety/);
+ assert.match(localChefReply('Mayo left on the counter overnight'),/more than 2 hours/);
+ assert.match(localChefReply('I have a nut allergy'),/Avoid the known allergen/);
+});

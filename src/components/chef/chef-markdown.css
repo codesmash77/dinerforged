@@ -1,0 +1,29 @@
+.df-chef-markdown { min-width:0; max-width:100%; overflow-wrap:anywhere; line-height:1.55; color:var(--df-ink); }
+.df-chef-markdown > :first-child { margin-block-start:0; }
+.df-chef-markdown > :last-child { margin-block-end:0; }
+.df-chef-markdown p { margin-block:.58rem; white-space:normal; }
+.df-chef-markdown :is(h2,h3) { font-family:inherit; font-weight:700; font-size:1.01rem; line-height:1.35; margin-block:.8rem .35rem; color:var(--df-ink); }
+.df-chef-markdown h3 { font-size:.94rem; }
+.df-chef-markdown :is(ul,ol) { margin-block:.5rem; padding-inline-start:1.3rem; }
+.df-chef-markdown ul { list-style:disc; }
+.df-chef-markdown ol { list-style:decimal; }
+.df-chef-markdown li { margin-block:.18rem; padding-inline-start:.15rem; }
+.df-chef-markdown li p { margin-block:.18rem; }
+.df-chef-markdown strong { font-weight:700; }
+.df-chef-markdown blockquote { margin-block:.55rem; padding-inline-start:.65rem; border-inline-start:2px solid var(--df-edge); color:var(--df-muted); }
+.df-chef-markdown hr { border:0; border-block-start:1px solid var(--df-edge); margin-block:.9rem; }
+.df-chef-markdown code { font:inherit; border-radius:.22rem; background:var(--df-active); padding:.08rem .2rem; }
+.df-chef-markdown pre { overflow:auto; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; padding:.6rem; margin-block:.7rem; border:1px solid var(--df-edge); border-radius:.4rem; background:var(--df-canvas); }
+.df-chef-markdown pre code { background:none; padding:0; }
+.df-chef-link-text { color:inherit; text-decoration:none; }
+.df-chef-table-scroll { display:block; width:100%; min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; touch-action:pan-x pan-y pinch-zoom; margin-block:.8rem; border:1px solid var(--df-edge); border-radius:.5rem; scrollbar-color:var(--df-scroll-hot) var(--df-panel); }
+.df-chef-table-scroll:focus-visible { outline:2px solid var(--df-energy); outline-offset:2px; }
+.df-chef-markdown table { width:100%; min-width:20rem; border-collapse:collapse; font-size:.875rem; text-align:start; table-layout:auto; }
+.df-chef-markdown :is(th,td) { padding:.55rem .65rem; text-align:start; vertical-align:top; line-height:1.45; white-space:normal; overflow-wrap:anywhere; border-block-end:1px solid var(--df-edge); }
+.df-chef-markdown th { font-weight:700; color:var(--df-ink); background:var(--df-active); }
+.df-chef-markdown tbody tr:nth-child(even) { background:color-mix(in srgb,var(--df-active) 28%,transparent); }
+.df-chef-markdown tbody tr:last-child td { border-block-end:0; }
+.df-chef-markdown :is(th,td):not(:last-child) { border-inline-end:1px solid var(--df-edge); }
+.df-chef-bubble { width:fit-content; max-width:calc(100% - 2.5rem); min-width:0; }
+@media(min-width:640px) { .df-chef-bubble { max-width:85%; } }
+.df-chef-safety-sources a { color:var(--df-energy); text-decoration:underline; text-underline-offset:2px; }

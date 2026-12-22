@@ -1,3 +1,4 @@
+import { chefReferenceNote, chefSafetyNote } from '../../shared/chefGuidance';
 export const CHEF_QUESTION_LIMIT = 1200;
 
 const substitutes = [
@@ -32,10 +33,11 @@ const general = 'I can offer a few built-in cooking tips, not an answer to every
 export function localChefReply(question: string): string {
   const clean = simplify(question);
   if (!clean || question.length > CHEF_QUESTION_LIMIT) return general;
-  // No food safety determinations, allergy guarantees or storage/processing instructions.
-  if (/\b(allerg\w*|anaphyl\w*|intoleran\w*|coeliac|celiac|contamin\w*|pregnan\w*|spoil\w*|poison\w*|expired|mold|mould|unsafe|safe|safety|raw|canning|pasteuri[sz]\w*|gluten free)\b/.test(clean)) {
-    return 'Local Chef tips cannot assess food safety, allergies or personal dietary requirements. Check the ingredient labels and applicable food-safety guidance rather than relying on a substitution here.';
-  }
+  // Curated safety/culinary guidance is local and does not make safety guarantees.
+  const safety = chefSafetyNote(question);
+  if (safety) return safety;
+  const reference = chefReferenceNote(question);
+  if (reference) return reference;
   if (/\b(deglaz\w*|brown bits)\b/.test(clean)) return 'When the pan is not smoking, move it off the heat and add a small splash of water or stock. Loosen the browned bits with a wooden utensil, then return to low heat if you want to reduce the sauce.';
   if (/\b(steam\w*|soggy|browning|brown)\b/.test(clean) && /\b(vegetable\w*|mushroom\w*|pan)\b/.test(clean)) return 'A crowded pan traps steam. Pat the vegetables dry, leave space between pieces, and cook in batches so moisture can escape. Let one side colour before stirring.';
   if (/\b(sauce|dressing)\b/.test(clean) && /\b(split|separat\w*|emulsi\w*)\b/.test(clean)) return 'For a separated vinaigrette, whisk the watery ingredients first, then drizzle in the oil while whisking. This tip is for dressings, not a way to make a questionable sauce safe.';
