@@ -7,6 +7,7 @@ const INTEGRITY = __DINER_INTEGRITY__;
 const assets = new Set(SHELL);
 const appRoute=path=>path==='/'||path==='/index.html'||(!path.includes('.')&&!path.startsWith('/api/')&&!path.startsWith('/.netlify/'));
 const hasEntry=paths=>paths.some(p=>/^\/assets\/index-[\w-]+\.js$/.test(p));
+const MAX_RETAINED_COHORTS=12, MAX_CLIENTS_PER_COHORT=1024;
 const VERSION=CACHE.slice(PREFIX.length), META='/__dinerforged-transition-v1__';
 const ownWindowPath=new Set(['/','/index.html']);
 const revision=/^[a-f0-9]{16}$/;
@@ -18,7 +19,7 @@ async function readCohort(name){
   if(!response)return null;
   const raw=await response.text();if(raw.length>150000)throw Error('transition too large');
   const x=JSON.parse(raw);
-  if(!['pending','active'].includes(x?.phase)||typeof x.previous!=='string'||!x.previous.startsWith(PREFIX)||x.previous===name||!revision.test(x.previous.slice(PREFIX.length))||!Array.isArray(x.oldPaths)||!x.oldPaths.includes('/index.html')||!hasEntry(x.oldPaths)||x.oldPaths.some(p=>typeof p!=='string'||!p.startsWith('/')||p.length>512)||!Array.isArray(x.newClients)||x.newClients.some(id=>typeof id!=='string'||id.length>128))throw Error('invalid transition');
+  if(!['pending','active'].includes(x?.phase)||typeof x.previous!=='string'||!x.previous.startsWith(PREFIX)||x.previous===name||!revision.test(x.previous.slice(PREFIX.length))||!Array.isArray(x.oldPaths)||x.oldPaths.length>2000||new Set(x.oldPaths).size!==x.oldPaths.length||!x.oldPaths.includes('/index.html')||!hasEntry(x.oldPaths)||x.oldPaths.some(p=>typeof p!=='string'||!p.startsWith('/')||p.length>512)||!Array.isArray(x.newClients)||x.newClients.length>MAX_CLIENTS_PER_COHORT||new Set(x.newClients).size!==x.newClients.length||x.newClients.some(id=>typeof id!=='string'||id.length>128))throw Error('invalid transition');
   return x;
  }catch{return {phase:'invalid'};}
 }
@@ -30,19 +31,26 @@ async function loadTransition(){
 // client's version. Reading the prior marker afresh also covers an old worker
 // finishing a navigation classification immediately before activation.
 async function resolveLegacy(name,id,seen=new Set()){
- if(seen.has(name)||seen.size>=12||!(await caches.has(name)))return null;
+ if(seen.has(name)||seen.size>=MAX_RETAINED_COHORTS||!(await caches.has(name)))return null;
  seen.add(name);const cohort=await readCohort(name);
  if(!cohort)return name;
  if(cohort.phase!=='active')return null;
  if(cohort.newClients.includes(id))return name;
  return resolveLegacy(cohort.previous,id,seen);
 }
-async function chainValid(name,seen=new Set()){
- if(seen.has(name)||seen.size>=12||!(await caches.has(name)))return false;
- seen.add(name);const cohort=await readCohort(name);
- if(!cohort)return true;
- if(cohort.phase!=='active')return false;
- return chainValid(cohort.previous,seen);
+// Verify each persisted generation before extending a retained chain. All
+// exact old shell bytes remain available until natural activation cleans up.
+async function chainStatus(name,seen=new Set()){
+ if(seen.has(name)||!(await caches.has(name)))return 'retained';
+ if(seen.size>=MAX_RETAINED_COHORTS)return 'capacity';
+ seen.add(name);const cohort=await readCohort(name),cache=await caches.open(name);
+ const html=await (await cache.match('/index.html'))?.text();
+ if(!html||html.length>256000||!html.includes('name="diner-build" content="'+name.slice(PREFIX.length)+'"'))return 'retained';
+ const entry=html.match(/src="(\/assets\/index-[\w-]+\.js)"/)?.[1];
+ if(!entry||!await cache.match(entry))return 'retained';
+ if(!cohort)return null;
+ if(cohort.phase!=='active')return 'retained';
+ return chainStatus(cohort.previous,seen);
 }
 async function saveTransition(value){
  const cache=await caches.open(CACHE);
@@ -63,7 +71,7 @@ async function markNewClient(id){
   const x=await loadTransition();
   if(!x||x.phase!=='active')return false;
   if(x.newClients.includes(id))return true;
-  if(x.newClients.length>=1024)return false;
+  if(x.newClients.length>=MAX_CLIENTS_PER_COHORT)return false;
   try{await saveTransition({...x,newClients:[...x.newClients,id]});return true;}catch{return false;}
  });
 }
@@ -89,11 +97,11 @@ async function installStatus(source,hint){
  const activeBuild=await activeWorkerBuild();
  if(!activeBuild)return {build:VERSION,canInstall:false,reason:'legacy',otherWindows:blockers};
  const previous=PREFIX+activeBuild;
- if(!previous||!prior.includes(previous)||!await chainValid(previous))return {build:VERSION,canInstall:false,reason:'retained',otherWindows:blockers};
- // One forced migration per naturally activated generation. A retained
- // cohort is already safe but a further force is not yet independently
- // verified; require natural activation instead of compounding transitions.
- if((await readCohort(previous))?.phase==='active')return {build:VERSION,canInstall:false,reason:'cohort-retained',otherWindows:blockers};
+ if(!previous||!prior.includes(previous))return {build:VERSION,canInstall:false,reason:'retained',otherWindows:blockers};
+ // Retain older cohorts after successive explicit forces. Refuse corrupt or
+ // over-capacity chains rather than mixing immutable shell generations.
+ const chainProblem=await chainStatus(previous);
+ if(chainProblem)return {build:VERSION,canInstall:false,reason:chainProblem,otherWindows:blockers};
  const old=await caches.open(previous),html=await (await old.match('/index.html'))?.text();
  if(!html||!html.includes('name="diner-build" content="'+previous.slice(PREFIX.length)+'"'))return {build:VERSION,canInstall:false,reason:'retained',otherWindows:blockers};
  const candidate=await caches.open(CACHE);

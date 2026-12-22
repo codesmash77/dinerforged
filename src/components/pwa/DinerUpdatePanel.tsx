@@ -18,7 +18,7 @@ function reloadBlocker():string|null{
   if(kitchenDirtyConflict()&&!kitchenBackupRequested())return 'Download this tab’s kitchen backup before reloading; an unsaved conflict was detected.';
   return null;
 }
-const reason=(code:string)=>code==='cohort-retained'?'A previous force update retains an older kitchen. Close every DinerForged window once after saving and finishing timers, then reopen.':code==='legacy'?'This is an older offline cache. Finish your work and close every DinerForged window once to install the compatible updater.':code==='windows'?'The current window could not be identified safely. Open the Recipes library and check again.':'Safe force update could not be verified. Finish your work and close all DinerForged windows once to activate naturally.';
+const reason=(code:string)=>code==='capacity'?'The safe limit of retained kitchen versions has been reached. Save work and finish timers, then close all DinerForged windows once to reset the retained shells.':code==='cohort-retained'?'A previous force update retains an older kitchen. Close every DinerForged window once after saving and finishing timers, then reopen.':code==='legacy'?'This is an older offline cache. Finish your work and close every DinerForged window once to install the compatible updater.':code==='windows'?'The current window could not be identified safely. Open the Recipes library and check again.':'Safe force update could not be verified. Finish your work and close all DinerForged windows once to activate naturally.';
 
 export function DinerUpdatePanel(){
  const [status,setStatus]=useState('Check for a new published version.');
