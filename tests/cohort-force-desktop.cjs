@@ -48,6 +48,6 @@ async function restartWorker(c,p){const cdp=await c.newCDPSession(p),versions=ne
   if(i>30&&i%10===0){const retry=p.getByRole('button',{name:'Check activation again'});if(await retry.isVisible()&&await retry.isEnabled())await retry.evaluate(n=>n.click());}
   await wait(2000);
  }
- a.ok(await reload.isVisible()&&await reload.isEnabled(),'Desktop Reload exact proof');await reload.evaluate(n=>n.click());await ready(p,ver(next));a.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await d.close();
+ a.ok(await reload.isVisible()&&await reload.isEnabled(),'Desktop Reload exact proof');await Promise.all([p.waitForURL(u=>u.searchParams.has('__diner_refresh'),{waitUntil:'domcontentloaded',timeout:220000}),reload.evaluate(n=>n.click())]);await ready(p,ver(next));a.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await d.close();
  console.log('PASS isolated 1440 compatible force, exact new build no overflow.');
  }finally{raceResponse?.end();await b.close();server.close();}})().catch(e=>{console.error(e);process.exit(1)});

@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -25,7 +25,7 @@ jobs:
           set -euo pipefail
           npm run build
           mkdir -p /tmp/diner-legacy /tmp/diner-next /tmp/diner-third
-          git archive HEAD^ | tar -x -C /tmp/diner-legacy
+          git archive cea9310a834a7517a5c275e1497e6fb658adf3d3 | tar -x -C /tmp/diner-legacy
           git archive HEAD | tar -x -C /tmp/diner-next
           git archive HEAD | tar -x -C /tmp/diner-third
           for d in /tmp/diner-legacy /tmp/diner-next /tmp/diner-third; do ln -s "$GITHUB_WORKSPACE/node_modules" "$d/node_modules"; done
