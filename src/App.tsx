@@ -6,6 +6,7 @@ import { Footer } from './components/layout/Footer';
 import { OfflineBanner } from './components/common/OfflineBanner';
 import { RecipesPage } from './pages/RecipesPage';
 import { useTheme } from './hooks/useTheme';
+import { KitchenConflictBanner } from './components/pwa/KitchenConflictBanner';
 import { IOSInstallPrompt } from './components/pwa/IOSInstallPrompt';
 import { SmartKitchenAssistant } from './components/timers/SmartKitchenAssistant';
 import './diner-motion.css';
@@ -54,6 +55,7 @@ export const App: React.FC = () => {
     <BrowserRouter>
       <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <OfflineBanner />
+        <KitchenConflictBanner />
         <Navbar />
 
         <main className="df-route-main flex-1 pb-20 md:pb-8" tabIndex={-1}>

@@ -1,3 +1,5 @@
+import { KitchenConflictBanner } from '../pwa/KitchenConflictBanner';
+import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Utensil } from '../../types';
@@ -36,9 +38,9 @@ export const UtensilModal: React.FC<UtensilModalProps> = ({ isOpen, onClose, ute
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!canEditKitchen()||!name.trim()) return;
 
     const data: Utensil = {
       id: utensilToEdit ? utensilToEdit.id : `utensil-${Date.now()}`,
@@ -55,7 +57,7 @@ export const UtensilModal: React.FC<UtensilModalProps> = ({ isOpen, onClose, ute
     } else {
       addCustomUtensil(data);
     }
-    onClose();
+    if(await flushKitchen())onClose();
   };
 
   return (
@@ -71,6 +73,7 @@ export const UtensilModal: React.FC<UtensilModalProps> = ({ isOpen, onClose, ute
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <KitchenConflictBanner />
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Utensil Name</label>
             <input

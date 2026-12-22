@@ -9,7 +9,7 @@ import { useAppStore } from '../../store/useAppStore';
 interface RecipePickerModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSelectRecipe: (recipe: Recipe) => void;
+  onSelectRecipe: (recipe: Recipe) => void | boolean | Promise<void | boolean>;
   dayLabel: string;
   mealTypeLabel: string;
 }
@@ -72,9 +72,8 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
             <button
               type="button"
               key={recipe.id}
-              onClick={() => {
-                onSelectRecipe(recipe);
-                onClose();
+              onClick={async () => {
+                if(await onSelectRecipe(recipe)!==false)onClose();
               }}
               className="flex w-full items-center justify-between p-3 text-left rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
             >

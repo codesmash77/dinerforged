@@ -1,3 +1,4 @@
+import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
 import React, { useRef, useState } from 'react';
 import { Plus, Trash2, Dices, Recycle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { WeeklyPlan, Recipe } from '../types';
@@ -38,20 +39,21 @@ export const MealPlannerPage: React.FC = () => {
 
   const optimization = calculateInventoryReuseIndex(weeklyPlan);
 
-  const handleOpenPicker = (day: keyof WeeklyPlan, meal: 'breakfast' | 'lunch' | 'dinner') => {
+  const handleOpenPicker = async (day: keyof WeeklyPlan, meal: 'breakfast' | 'lunch' | 'dinner') => {
+    if(!canEditKitchen())return;
     if (pantrySuggestion && !weeklyPlan[day]?.[meal]) {
       setMealPlanSlot(day, meal, pantrySuggestion);
-      setPantrySuggestion(null);
+      if(await flushKitchen())setPantrySuggestion(null);
       return;
     }
     setActiveSlot({ day, meal });
     setIsPickerOpen(true);
   };
 
-  const handleAssignRecipe = (recipe: Recipe) => {
-    if (activeSlot) {
-      setMealPlanSlot(activeSlot.day, activeSlot.meal, recipe);
-    }
+  const handleAssignRecipe = async (recipe: Recipe) => {
+    if(!canEditKitchen())return false;
+    if(activeSlot){setMealPlanSlot(activeSlot.day,activeSlot.meal,recipe);return await flushKitchen();}
+    return false;
   };
 
   return (

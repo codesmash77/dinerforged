@@ -1,3 +1,5 @@
+import { KitchenConflictBanner } from '../pwa/KitchenConflictBanner';
+import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Technique } from '../../types';
@@ -33,9 +35,9 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({ isOpen, onClose,
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!canEditKitchen()||!title.trim()) return;
 
     const data: Technique = {
       id: techniqueToEdit ? techniqueToEdit.id : `tech-${Date.now()}`,
@@ -51,7 +53,7 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({ isOpen, onClose,
     } else {
       addCustomTechnique(data);
     }
-    onClose();
+    if(await flushKitchen())onClose();
   };
 
   return (
@@ -67,6 +69,7 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({ isOpen, onClose,
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 max-h-[70vh] overflow-y-auto pr-2">
+          <KitchenConflictBanner />
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Technique Title</label>
             <input

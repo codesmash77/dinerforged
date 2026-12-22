@@ -1,0 +1,54 @@
+name: DinerForged isolated force cohort verification
+
+on:
+  push:
+    branches: [verify-diner-force-20261222]
+permissions:
+  contents: read
+jobs:
+  browser-cohorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/*.test.mjs
+      - name: Build exact candidate and synthetic successor fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          mkdir -p /tmp/diner-legacy /tmp/diner-next /tmp/diner-third
+          git archive HEAD^ | tar -x -C /tmp/diner-legacy
+          git archive HEAD | tar -x -C /tmp/diner-next
+          git archive HEAD | tar -x -C /tmp/diner-third
+          for d in /tmp/diner-legacy /tmp/diner-next /tmp/diner-third; do ln -s "$GITHUB_WORKSPACE/node_modules" "$d/node_modules"; done
+          python3 - <<'PY'
+          from pathlib import Path
+          for name, label in [('diner-next','successor fixture'),('diner-third','third fixture')]:
+              p=Path('/tmp')/name/'src/pages/MealPlannerPage.tsx'
+              s=p.read_text()
+              assert '7-Day Meal Planner & Optimization' in s
+              p.write_text(s.replace('7-Day Meal Planner & Optimization','7-Day Meal Planner & Optimization ('+label+')'))
+          PY
+          (cd /tmp/diner-legacy && npm run build)
+          (cd /tmp/diner-next && npm run build)
+          (cd /tmp/diner-third && npm run build)
+      - name: Install pinned isolated browser dependencies
+        run: |
+          mkdir -p /tmp/diner-browser
+          echo '{"private":true}' >/tmp/diner-browser/package.json
+          npm install --prefix /tmp/diner-browser --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core@1.66.1 @sparticuz/chromium@158.0.1
+      - name: Actual mobile and desktop force lifecycle
+        env:
+          BROWSER_PACKAGE: /tmp/diner-browser/package.json
+          LEGACY_DIST: /tmp/diner-legacy/dist
+          NEXT_DIST: /tmp/diner-next/dist
+          THIRD_DIST: /tmp/diner-third/dist
+        run: node tests/cohort-force-browser.cjs
