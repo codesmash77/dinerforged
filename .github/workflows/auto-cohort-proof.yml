@@ -1,0 +1,35 @@
+name: Diner idle automatic update proof
+on:
+  push:
+    branches: ['qa/automatic-cohort-verified']
+permissions:
+  contents: read
+jobs:
+  auto-cohort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 1440]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/*.test.mjs
+      - run: |
+          cp -a . /tmp/diner-auto-next
+          printf '\n// Test-only distinct successor fixture.\n' >> /tmp/diner-auto-next/scripts/cohort-worker.js
+          (cd /tmp/diner-auto-next && npm run build)
+          cp -a . /tmp/diner-auto-third
+          printf '\n// Test-only distinct later successor fixture.\n' >> /tmp/diner-auto-third/scripts/cohort-worker.js
+          (cd /tmp/diner-auto-third && npm run build)
+      - run: |
+          mkdir -p /tmp/pf-guide-browser
+          printf '{"private":true}' > /tmp/pf-guide-browser/package.json
+          npm install --prefix /tmp/pf-guide-browser --no-save playwright-core@1.66.1 @sparticuz/chromium@158.0.1
+      - run: TEST_WIDTH=${{ matrix.width }} NEXT_DIST=/tmp/diner-auto-next/dist THIRD_DIST=/tmp/diner-auto-third/dist node tests/auto-cohort-browser.cjs
