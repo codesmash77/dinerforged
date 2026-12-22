@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { Recipe, WeeklyPlan, Technique, Utensil } from '../types';
 import { readCustomShoppingItems, type CustomShoppingItem } from '../utils/shoppingList';
 import { refreshPlannedRecipe } from '../utils/mealPlannerState';
+import { canEditKitchen, kitchenStorage } from '../utils/kitchenWriteGuard';
 
 function legacyGroceries() { try { return readCustomShoppingItems(window.localStorage); } catch { return []; } }
 
@@ -47,13 +48,15 @@ interface AppState {
 
 export const useAppStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set) => {
+      const write = (update: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => { if(canEditKitchen())set(update); };
+      return ({
       darkMode: false,
-      toggleDarkMode: () => set((state) => ({ darkMode: !state.darkMode })),
+      toggleDarkMode: () => write((state) => ({ darkMode: !state.darkMode })),
 
       customRecipes: [],
       addCustomRecipe: (newRecipe) =>
-        set((state) => {
+        write((state) => {
           const existing = state.customRecipes || [];
           const filtered = existing.filter((r) => r.id !== newRecipe.id);
           return {
@@ -63,7 +66,7 @@ export const useAppStore = create<AppState>()(
         }),
 
       updateCustomRecipe: (id, updatedFields) =>
-        set((state) => ({
+        write((state) => ({
           customRecipes: (state.customRecipes || []).map((r) =>
             r.id === id ? { ...r, ...updatedFields, id } : r
           ),
@@ -71,7 +74,7 @@ export const useAppStore = create<AppState>()(
         })),
 
       deleteCustomRecipe: (id) =>
-        set((state) => ({
+        write((state) => ({
           customRecipes: (state.customRecipes || []).filter((r) => r.id !== id),
           deletedRecipeIds: [...new Set([...(state.deletedRecipeIds || []), id])],
         })),
@@ -80,7 +83,7 @@ export const useAppStore = create<AppState>()(
 
       savedRecipeIds: [],
       toggleSaveRecipe: (id) =>
-        set((state) => {
+        write((state) => {
           const currentSaved = state.savedRecipeIds || [];
           const exists = currentSaved.includes(id);
           return {
@@ -92,7 +95,7 @@ export const useAppStore = create<AppState>()(
 
       weeklyPlan: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} },
       setMealPlanSlot: (day, mealType, recipe) =>
-        set((state) => ({
+        write((state) => ({
           weeklyPlan: {
             ...state.weeklyPlan,
             [day]: {
@@ -102,68 +105,69 @@ export const useAppStore = create<AppState>()(
           },
         })),
       clearWeeklyPlan: () =>
-        set({
+        write({
           weeklyPlan: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} },
         }),
 
       // If an older persisted workspace is missing this field, use its separate
       // legacy grocery list. An explicit empty saved list never resurrects it.
       customShoppingItems: legacyGroceries(),
-      addCustomShoppingItem: (item) => set((state) => ({ customShoppingItems: [item, ...state.customShoppingItems] })),
-      removeCustomShoppingItem: (id) => set((state) => ({ customShoppingItems: state.customShoppingItems.filter(item => item.id !== id) })),
+      addCustomShoppingItem: (item) => write((state) => ({ customShoppingItems: [item, ...state.customShoppingItems] })),
+      removeCustomShoppingItem: (id) => write((state) => ({ customShoppingItems: state.customShoppingItems.filter(item => item.id !== id) })),
 
       checkedShoppingItems: {},
       toggleShoppingItem: (id) =>
-        set((state) => ({
+        write((state) => ({
           checkedShoppingItems: {
             ...(state.checkedShoppingItems || {}),
             [id]: !state.checkedShoppingItems?.[id],
           },
         })),
-      clearCheckedShoppingItems: () => set({ checkedShoppingItems: {} }),
+      clearCheckedShoppingItems: () => write({ checkedShoppingItems: {} }),
 
       customTechniques: [],
       addCustomTechnique: (newTechnique) =>
-        set((state) => ({
+        write((state) => ({
           customTechniques: [newTechnique, ...(state.customTechniques || [])],
         })),
       updateCustomTechnique: (id, updatedFields) =>
-        set((state) => ({
+        write((state) => ({
           customTechniques: (state.customTechniques || []).map((t) =>
             t.id === id ? { ...t, ...updatedFields } : t
           ),
         })),
       deleteCustomTechnique: (id) =>
-        set((state) => ({
+        write((state) => ({
           customTechniques: (state.customTechniques || []).filter((t) => t.id !== id),
         })),
 
       customUtensils: [],
       addCustomUtensil: (newUtensil) =>
-        set((state) => ({
+        write((state) => ({
           customUtensils: [newUtensil, ...(state.customUtensils || [])],
         })),
       updateCustomUtensil: (id, updatedFields) =>
-        set((state) => ({
+        write((state) => ({
           customUtensils: (state.customUtensils || []).map((u) =>
             u.id === id ? { ...u, ...updatedFields } : u
           ),
         })),
       deleteCustomUtensil: (id) =>
-        set((state) => ({
+        write((state) => ({
           customUtensils: (state.customUtensils || []).filter((u) => u.id !== id),
         })),
 
       purgeAndResetStorage: () => {
-        set({
+        write({
           customRecipes: [],
           deletedRecipeIds: [],
         });
       },
-    }),
+    });
+    },
     {
       name: 'dinerforged-v2-storage',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => kitchenStorage),
       version: 5, // Bumped to version 5 to force clean state preservation
       migrate: (persistedState: any, version) => {
         const existingBookmarks = persistedState?.savedRecipeIds || [];

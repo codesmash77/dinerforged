@@ -1,3 +1,4 @@
+import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShoppingCart, CheckSquare, Square, Trash2, Printer, Copy, Check, Plus } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
@@ -17,9 +18,9 @@ export const ShoppingListPage: React.FC = () => {
   const [newItemAmount, setNewItemAmount] = useState('1');
   const [newItemUnit, setNewItemUnit] = useState('');
 
-  const handleAddCustomItem = (e: React.FormEvent) => {
+  const handleAddCustomItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newItemName.trim() || customItems.length >= 2000) return;
+    if (!canEditKitchen()||!newItemName.trim() || customItems.length >= 2000) return;
 
     const newItem: CustomShoppingItem = {
       id: `custom-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
@@ -30,7 +31,7 @@ export const ShoppingListPage: React.FC = () => {
     };
 
     addCustomShoppingItem(newItem);
-    setNewItemName('');
+    if(await flushKitchen())setNewItemName('');
   };
 
   const handleRemoveCustomItem = (id: string) => {

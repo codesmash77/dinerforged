@@ -1,3 +1,4 @@
+import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
 import { fallbackRecipeCover, recipeCover } from '../utils/recipeCover';
 import React, { useState } from 'react';
 import { Search, Globe, Plus, CheckCircle2, Flame, Dumbbell, Wheat, Droplets, Loader2, Utensils } from 'lucide-react';
@@ -87,7 +88,8 @@ export const GlobalSearchPage: React.FC = () => {
     }
   };
 
-  const handleImportRecipe = (recipe: Recipe) => {
+  const handleImportRecipe = async (recipe: Recipe) => {
+    if(!canEditKitchen())return;
     try {
       const alreadyExists = customRecipes.some((r: any) => r.id === recipe.id);
       if (alreadyExists) {
@@ -96,6 +98,7 @@ export const GlobalSearchPage: React.FC = () => {
       }
 
       addCustomRecipe(recipe);
+      if(!await flushKitchen())return;
       setImportedIds((prev) => ({ ...prev, [recipe.id]: true }));
     } catch (e) {
       console.error('Error saving imported recipe to store:', e);

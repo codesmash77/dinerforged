@@ -1,3 +1,5 @@
+import { KitchenConflictBanner } from '../pwa/KitchenConflictBanner';
+import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Image as ImageIcon, Upload } from 'lucide-react';
@@ -144,16 +146,17 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleDeleteRecipe = () => {
+  const handleDeleteRecipe = async () => {
+    if(!canEditKitchen())return;
     if (recipeToEdit && window.confirm(`Are you sure you want to delete "${recipeToEdit.title}"?`)) {
       deleteCustomRecipe(recipeToEdit.id);
-      onClose();
+      if(await flushKitchen())onClose();
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!canEditKitchen()||!title.trim()) return;
 
     const formattedIngredients: Ingredient[] = ingredients
       .filter((i) => i.name.trim() !== '')
@@ -194,6 +197,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
       addCustomRecipe(recipeData);
     }
 
+    if(!await flushKitchen())return;
     onClose();
     resetForm();
   };
@@ -211,6 +215,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-6 max-h-[75vh] overflow-y-auto pr-2">
+          <KitchenConflictBanner />
 
           {!recipeToEdit && <RecipeDraftImport units={MEASUREMENT_UNITS} categories={INGREDIENT_CATEGORIES} apply={draft => {
             setTitle(draft.title);
