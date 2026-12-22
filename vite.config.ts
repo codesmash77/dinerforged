@@ -33,13 +33,13 @@ export default defineConfig({
       registerType: 'prompt',
       workbox: { skipWaiting: false, clientsClaim: true, globIgnores: ['**/version.json'] },
       injectRegister: null,
-      includeAssets: ['forge-icon.svg', 'recipe-cover-fallback.svg', 'diner-theme.js', 'diner-ink-field.svg', 'fonts/diner-display.woff', 'pwa-192x192.png', 'pwa-512x512.png'],
+      includeAssets: ['forge-icon.svg', 'recipe-cover-fallback.svg', 'diner-theme.js', 'diner-ink-field.svg', 'fonts/diner-display.woff', 'fonts/bricolage-regular.woff', 'fonts/bricolage-bold.woff', 'fonts/fraunces-bold.woff', 'fonts/bricolage-OFL.txt', 'fonts/fraunces-OFL.txt', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         name: 'DinerForged',
         short_name: 'DinerForged',
         description: 'A local-first kitchen companion for planning, shopping, and cooking.',
-        theme_color: '#181222',
-        background_color: '#181222',
+        theme_color: '#12100f',
+        background_color: '#12100f',
         display: 'standalone',
         start_url: '/',
         icons: [

@@ -1,12 +1,12 @@
 :where(.df-colophon, .df-ember-dock, .df-legal-dialog, .df-legal-page) {
-  --df-surface: #f8f4f7; --df-paper: #fcf9fc; --df-ink: #24162f;
-  --df-muted: #584b62; --df-line: #dbcedf; --df-sigil: #973723;
-  --df-rune: #502c71; --df-active: #eadcf4; --df-shadow: #2d18303b;
+  --df-surface: #faf6ee; --df-paper: #fffaf2; --df-ink: #2d2724;
+  --df-muted: #6b5c50; --df-line: #e0d5c6; --df-sigil: #973723;
+  --df-rune: #9e3925; --df-active: #f5e8d5; --df-shadow: #33251d3b;
 }
 .dark :where(.df-colophon, .df-ember-dock, .df-legal-dialog, .df-legal-page) {
-  --df-surface: #15101e; --df-paper: #22192c; --df-ink: #f6effc;
-  --df-muted: #c6b7d6; --df-line: #483857; --df-sigil: #ff9b82;
-  --df-rune: #d2adff; --df-active: #3b2850; --df-shadow: #080410ba;
+  --df-surface: #12100f; --df-paper: #1d1918; --df-ink: #faf0e3;
+  --df-muted: #c8b9aa; --df-line: #493a31; --df-sigil: #ff9b82;
+  --df-rune: #ffae82; --df-active: #42271d; --df-shadow: #0b0806ba;
 }
 .df-colophon { position: relative; flex-shrink: 0; color: var(--df-ink); background: var(--df-surface); border-top: 1px solid var(--df-line); }
 .df-colophon::before { content: ""; position: absolute; top: -1px; left: 50%; width: min(78%, 46rem); height: 1px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, var(--df-rune), var(--df-sigil), transparent); opacity: .48; }
@@ -41,7 +41,7 @@
   .df-colophon-meta { justify-items: start; border-top: 1px solid var(--df-line); padding-top: .15rem; }
 }
 .df-legal-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 1.25rem), 39rem); max-height: calc(100% - 2rem); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 0; overflow: auto; overscroll-behavior: contain; border-radius: 1rem; color: var(--df-ink); background: transparent; }
-.df-legal-dialog::backdrop { background: #130d22a6; backdrop-filter: blur(5px); }
+.df-legal-dialog::backdrop { background: #1c120da6; backdrop-filter: blur(5px); }
 .df-legal-page { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem; color: var(--df-ink); }
 .df-legal-back { margin-bottom: .5rem; }
 .df-legal-sheet { padding: clamp(1.1rem, 5vw, 2.5rem); color: var(--df-ink); border: 1px solid var(--df-line); border-radius: 1rem; background: var(--df-paper); box-shadow: 0 14px 34px var(--df-shadow); }

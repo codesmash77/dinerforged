@@ -10,49 +10,44 @@
   font-display: swap;
 }
 
+@font-face { font-family:'Diner Text'; src:url('/fonts/bricolage-regular.woff') format('woff'); font-weight:400 500; font-style:normal; font-display:swap; }
+@font-face { font-family:'Diner Text'; src:url('/fonts/bricolage-bold.woff') format('woff'); font-weight:600 900; font-style:normal; font-display:swap; }
+@font-face { font-family:'Diner Editorial'; src:url('/fonts/fraunces-bold.woff') format('woff'); font-weight:600 900; font-style:normal; font-display:swap; }
+
 /* The kitchen stays readable under the ink. The bright action fill always uses dark type. */
 :root {
   color-scheme: light;
-  --df-canvas: #f8f4f7;
-  --df-panel: #fffafd;
-  --df-ink: #281d32;
-  --df-muted: #66576e;
-  --df-edge: #dacfe0;
-  --df-energy: #684197;
-  --df-ember: #ad3359;
-  --df-active: #55318c;
-  --df-haze: #eadcf6;
-  --df-spark: #8b59c7;
-  --df-seam: #6d477e19;
-  --df-scroll: #c1aecc;
-  --df-scroll-hot: #a181b1;
+  --df-neutral-50: 250 246 238; --df-neutral-100: 244 237 226; --df-neutral-200: 224 213 198;
+  --df-neutral-300: 200 187 172; --df-neutral-400: 159 144 129; --df-neutral-500: 112 99 86;
+  --df-neutral-600: 87 75 66; --df-neutral-700: 64 55 49; --df-neutral-800: 45 39 36;
+  --df-neutral-900: 29 25 24; --df-neutral-950: 18 16 15;
+  --df-accent-50: 255 242 230; --df-accent-100: 252 220 197; --df-accent-200: 249 190 159;
+  --df-accent-300: 245 167 130; --df-accent-400: 242 148 108; --df-accent-500: 242 148 108;
+  --df-accent-600: 158 57 37; --df-accent-700: 132 46 32; --df-accent-800: 105 36 24;
+  --df-accent-900: 79 30 21; --df-accent-950: 54 24 18;
+  --df-canvas: #faf6ee; --df-panel: #fffaf2; --df-ink: #2d2724;
+  --df-muted: #6b5c50; --df-edge: #e0d5c6; --df-energy: #9e3925;
+  --df-ember: #9b3527; --df-active: #f5e8d5; --df-haze: #f5e8d5;
+  --df-spark: #ad5533; --df-seam: #613b2220; --df-scroll: #c8bbac; --df-scroll-hot: #a48b73;
 }
 html.dark {
   color-scheme: dark;
-  --df-canvas: #15101e;
-  --df-panel: #22192c;
-  --df-ink: #f7eff9;
-  --df-muted: #b5a4bf;
-  --df-edge: #43354f;
-  --df-energy: #c2a6ff;
-  --df-ember: #ed7899;
-  --df-active: #dbccff;
-  --df-haze: #412653;
-  --df-spark: #c398ff;
-  --df-seam: #b58bed25;
-  --df-scroll: #564568;
-  --df-scroll-hot: #8b6fa2;
+  --df-canvas: #12100f; --df-panel: #1d1918; --df-ink: #faf0e3;
+  --df-muted: #c8b9aa; --df-edge: #493a31; --df-energy: #ffae82;
+  --df-ember: #ff8162; --df-active: #42271d; --df-haze: #42271d;
+  --df-spark: #e89055; --df-seam: #f0aa7429; --df-scroll: #5b493c; --df-scroll-hot: #92745a;
 }
 
 @layer base {
   body {
     @apply antialiased;
     margin: 0;
+    font-family: 'Diner Text', system-ui, sans-serif;
     background: var(--df-canvas);
     color: var(--df-ink);
   }
 
-  ::selection { background: #ac85ee; color: #24172e; }
+  ::selection { background: #f3a575; color: #211710; }
 
   :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible {
     outline: 2px solid var(--df-energy);
@@ -70,7 +65,8 @@ html.dark {
 /* Ink and luminous brush fragments sit behind the content, never over images or controls. */
 #root > .min-h-screen {
   background:
-    radial-gradient(ellipse at 88% 0%, var(--df-haze), transparent 43rem),
+    radial-gradient(ellipse at 88% 0%, var(--df-haze), transparent 37rem),
+    repeating-linear-gradient(113deg, transparent 0 84px, var(--df-seam) 85px, transparent 86px 158px),
     var(--df-canvas);
   color: var(--df-ink);
 }
@@ -106,7 +102,7 @@ html.dark {
 html.dark #root main::before { opacity: .48; }
 
 #root main h1 {
-  font-family: 'Diner Display', 'Arial Narrow', system-ui, sans-serif;
+  font-family: 'Diner Editorial', serif;
   font-weight: 700;
   font-size: clamp(1.95rem, 4.6vw, 3.35rem);
   line-height: .99;
@@ -116,20 +112,20 @@ html.dark #root main::before { opacity: .48; }
   background: linear-gradient(90deg, var(--df-energy), var(--df-ember)) left bottom / 2.4rem 2px no-repeat;
 }
 #root main :is(h2,h3).font-display {
-  font-family: 'Diner Display', 'Arial Narrow', system-ui, sans-serif;
+  font-family: 'Diner Editorial', serif;
   font-weight: 700;
   letter-spacing: .006em;
 }
 
 /* Preserve contrast where existing screens use accent colours as small text. */
-html:not(.dark) .text-culinary-500 { color: var(--df-energy); }
-html:not(.dark) .text-slate-400 { color: #6f6077; }
+html:not(.dark) :is(.text-culinary-400,.text-culinary-500) { color: var(--df-energy); }
+html:not(.dark) .text-slate-400 { color: #6b5c50; }
 html:not(.dark) .text-amber-500 { color: #8a4b07; }
-html.dark .text-slate-500 { color: #ac9ab9; }
+html.dark .text-slate-500 { color: #bda99a; }
 html.dark .text-culinary-600 { color: var(--df-energy); }
 /* Keep pill/card borders distinct on both palettes without changing queue/ledger semantics. */
 #root main :where(.shadow-sm) {
-  --tw-shadow: 0 1px 2px #2610330f, 0 10px 24px -16px #2d103554;
+  --tw-shadow: 0 1px 2px #33251d12, 0 10px 24px -16px #33251d40;
   --tw-shadow-colored: 0 1px 2px var(--tw-shadow-color), 0 10px 24px -16px var(--tw-shadow-color);
 }
 
@@ -163,3 +159,10 @@ html.dark .text-culinary-600 { color: var(--df-energy); }
   #root main::before, #root main::after { display: none; }
   #root main h1 { color: #111; background: none; padding-block-end: 0; }
 }
+
+/* The recipe library is the theatrical entry panel, not a generic page title. */
+#root main .df-archive-hero h1 { font-family:'Diner Editorial',Georgia,serif; font-size:clamp(2.55rem,7vw,5.25rem); font-weight:700; line-height:.98; color:#fff3de; background:none; padding:0; letter-spacing:-.035em; }
+#root main .df-archive-hero h1 em { color:#ffb488; }
+#root main .df-archive-index h2 { font-family:'Diner Editorial',Georgia,serif; }
+#root main :where(.df-archive-add,.df-recipe-open) { touch-action:manipulation; }
+@media(max-width:640px){#root main .df-archive-hero h1{font-size:clamp(2.45rem,10vw,3.65rem)}}

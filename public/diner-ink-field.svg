@@ -1,38 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="962" height="470" viewBox="0 0 962 470" fill="none" aria-hidden="true">
   <defs>
     <radialGradient id="df-bruise">
-      <stop stop-color="#7945a6" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#8358b1" stop-opacity="0"/>
+      <stop stop-color="#aa4c2b" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ab5734" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="df-brush" x1="179" y1="400" x2="921" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#352342" stop-opacity="0"/>
-      <stop offset=".54" stop-color="#623a84" stop-opacity=".35"/>
-      <stop offset="1" stop-color="#9f75d1" stop-opacity=".72"/>
+      <stop stop-color="#452a1d" stop-opacity="0"/>
+      <stop offset=".54" stop-color="#985131" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#d99358" stop-opacity=".72"/>
     </linearGradient>
     <linearGradient id="df-charge" x1="235" y1="393" x2="962" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#8f1549" stop-opacity="0"/>
-      <stop offset=".75" stop-color="#c55a85" stop-opacity=".8"/>
-      <stop offset="1" stop-color="#b284dc"/>
+      <stop stop-color="#94331e" stop-opacity="0"/>
+      <stop offset=".75" stop-color="#dd8854" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#edaf73"/>
     </linearGradient>
     <pattern id="df-grain" width="8" height="8" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r=".6" fill="#795c8b" opacity=".25"/>
-      <circle cx="6" cy="5" r=".45" fill="#8e628b" opacity=".20"/>
+      <circle cx="1" cy="1" r=".6" fill="#bd8257" opacity=".25"/>
+      <circle cx="6" cy="5" r=".45" fill="#c47a50" opacity=".20"/>
     </pattern>
   </defs>
   <ellipse cx="757" cy="177" rx="295" ry="178" fill="url(#df-bruise)"/>
   <path d="M373 20h589v318L654 422 481 327Z" fill="url(#df-grain)"/>
   <path d="M212 395 548 237l55-11 94-62 113-38 131-74-11 19-49 40-89 43-72 23-115 73-51 15-97 45-118 35-121 56-33 6 16-13Z" fill="url(#df-brush)"/>
   <path d="M292 380 563 251l63-15 91-64 108-38 114-68 23-9" stroke="url(#df-charge)" stroke-width="2"/>
-  <path d="M446 323 560 268l67-13 75-49 151-61 77-55m-701 327 239-83 49-20m266-100 63-25 34-28 76-38" stroke="#735497" stroke-width="1.1" opacity=".6"/>
-  <path d="m704 266 14-13 31-12 62-9 56-35-35 39-50 15-33 24-26-1-25 8 6-16Z" fill="#8c63b4" opacity=".3"/>
-  <path d="M782 47h102m-50-18v37m16 273h86m-49-20v43m-245-166h79m-39-19v38" stroke="#9569b8" opacity=".46" stroke-width="1" stroke-dasharray="3 5"/>
-  <path d="M480 349 544 332l42-29 22 2m136-173 29-18 62-16m-33 195 40-29 73-17" stroke="#b83868" opacity=".51"/>
-  <g fill="#9656b4" opacity=".57">
+  <path d="M446 323 560 268l67-13 75-49 151-61 77-55m-701 327 239-83 49-20m266-100 63-25 34-28 76-38" stroke="#b76b43" stroke-width="1.1" opacity=".6"/>
+  <path d="m704 266 14-13 31-12 62-9 56-35-35 39-50 15-33 24-26-1-25 8 6-16Z" fill="#c4804e" opacity=".3"/>
+  <path d="M782 47h102m-50-18v37m16 273h86m-49-20v43m-245-166h79m-39-19v38" stroke="#d99a5e" opacity=".46" stroke-width="1" stroke-dasharray="3 5"/>
+  <path d="M480 349 544 332l42-29 22 2m136-173 29-18 62-16m-33 195 40-29 73-17" stroke="#c95530" opacity=".51"/>
+  <g fill="#d99253" opacity=".57">
     <circle cx="564" cy="257" r="1.9"/><circle cx="704" cy="167" r="1.8"/><circle cx="784" cy="201" r="2.3"/>
     <circle cx="857" cy="78" r="2.5"/><circle cx="901" cy="119" r="3"/><circle cx="901" cy="242" r="1.8"/>
     <circle cx="512" cy="306" r="2.2"/><circle cx="482" cy="325" r="1.6"/><circle cx="812" cy="105" r="1.1"/>
   </g>
-  <g fill="#b54f75" opacity=".44">
+  <g fill="#db7947" opacity=".44">
     <path d="m746 146 3-4 6 1-4 4zM906 65l3-3 4 1-4 3zM861 193l4-4 3 2-4 4zM654 272l3-5 7-1-6 5zM655 183l2-4 4 1-4 3z"/>
   </g>
+  <g stroke="#e4a474" stroke-opacity=".48" fill="none" transform="translate(760 180) rotate(-13)"><circle r="112" stroke-width=".8"/><circle r="127" stroke-dasharray="2 8"/><path d="M-146 0H146M0-146V146M-81-81 81 81M81-81-81 81" stroke-opacity=".24"/><path d="M-35-109C-78-68-92-34-77 23S1 80 67 66M-91-55C-43-78 28-72 94-22M-62 44C-12 71 24 65 76 30" stroke-width="2" stroke-linecap="round"/></g>
 </svg>
