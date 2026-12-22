@@ -32,4 +32,4 @@ jobs:
           mkdir -p /tmp/pf-guide-browser
           printf '{"private":true}' > /tmp/pf-guide-browser/package.json
           npm install --prefix /tmp/pf-guide-browser --no-save playwright-core@1.66.1 @sparticuz/chromium@158.0.1
-      - run: TEST_WIDTH=${{ matrix.width }} NEXT_DIST=/tmp/diner-auto-next/dist THIRD_DIST=/tmp/diner-auto-third/dist node tests/auto-cohort-browser.cjs
+      - run: TEST_WIDTH=${{ matrix.width }} NEXT_DIST=/tmp/diner-auto-next/dist THIRD_DIST=/tmp/diner-auto-third/dist node tests/auto-repeat-focused-browser.cjs
