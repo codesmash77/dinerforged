@@ -1,0 +1,34 @@
+name: Diner repeated four-cohort update proof
+on:
+  push:
+    branches: ['qa/repeated-cohort-verified']
+permissions:
+  contents: read
+jobs:
+  multi-cohort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/*.test.mjs
+      - run: |
+          git worktree add --detach /tmp/diner-baseline e62dd5bbb4a9b446b7b85468a06005d6b8282058
+          git worktree add --detach /tmp/diner-old-force d643404529c426c3d4bb59c94688826a2b0cbe6b
+          (cd /tmp/diner-baseline && npm ci && npm run build)
+          (cd /tmp/diner-old-force && npm ci && npm run build)
+          cp -a . /tmp/diner-next-fixture
+          printf '\n// Test-only distinct successor fixture.\n' >> /tmp/diner-next-fixture/scripts/cohort-worker.js
+          (cd /tmp/diner-next-fixture && npm run build)
+      - run: |
+          mkdir -p /tmp/pf-guide-browser
+          printf '{"private":true}' > /tmp/pf-guide-browser/package.json
+          npm install --prefix /tmp/pf-guide-browser --no-save playwright-core@1.66.1 @sparticuz/chromium@158.0.1
+      - run: BASELINE_DIST=/tmp/diner-baseline/dist OLD_FORCE_DIST=/tmp/diner-old-force/dist NEXT_DIST=/tmp/diner-next-fixture/dist node tests/multi-cohort-browser.cjs
