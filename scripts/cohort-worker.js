@@ -9,7 +9,7 @@ const appRoute=path=>path==='/'||path==='/index.html'||(!path.includes('.')&&!pa
 const hasEntry=paths=>paths.some(p=>/^\/assets\/index-[\w-]+\.js$/.test(p));
 const MAX_RETAINED_COHORTS=12, MAX_CLIENTS_PER_COHORT=1024;
 const VERSION=CACHE.slice(PREFIX.length), META='/__dinerforged-transition-v1__';
-const ownWindowPath=new Set(['/','/index.html']);
+const ownWindowPath=new Set(['/','/index.html','/favorites','/help','/legal']);
 const revision=/^[a-f0-9]{16}$/;
 const badShell=()=>new Response('The verified local DinerForged release is incomplete. Open /update-status online after ending this round.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
 let transition,transitionQueue=Promise.resolve();

@@ -8,12 +8,19 @@ import './diner-update.css';
 const BUILD=__DINER_BUILD__, buildPattern=/^[a-f0-9]{16}$/;
 const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 type Candidate={worker:ServiceWorker,build:string};
-function reloadBlocker():string|null{
+const autoRoutes=new Set(['/','/favorites','/help','/legal']);
+const AUTO_IDLE_MS=20000,AUTO_CHECK_MS=30000, AUTO_SCROLL='diner-auto-scroll-v1';
+function reloadBlocker(automatic=false):string|null{
   if(document.querySelector('[data-diner-timer-busy="true"]')||useTimerStore.getState().timers.some(t=>t.remainingSeconds>0))
     return 'Finish or reset your kitchen timers and close the timer panel before reloading.';
-  if(document.querySelector('dialog[open]:not([data-diner-force-dialog]), [data-diner-update-blocker]'))
+  if(document.querySelector('dialog[open]:not([data-diner-force-dialog]), [data-diner-update-blocker], [data-diner-context-modal], [data-diner-install-prompt]'))
     return 'Save your recipe draft or close the open dialog before reloading.';
-  if(location.pathname!=='/')return 'Save your work and return to the Recipes library before reloading.';
+  if(automatic?!autoRoutes.has(location.pathname):location.pathname!=='/')return 'Save your work and return to the Recipes library before reloading.';
+  if(automatic){
+    if(kitchenDirtyConflict())return 'Automatic update waits for your unsaved kitchen changes.';
+    const active=document.activeElement;
+    if(active?.matches('input,textarea,select,[contenteditable=true]')||Array.from(document.querySelectorAll<HTMLInputElement>('main input:not([type=checkbox]):not([type=radio]),main textarea')).some(i=>i.value.trim())||Array.from(document.querySelectorAll('.df-archive-filters [aria-pressed=true]')).some(i=>i.textContent?.trim()!=='All')||document.querySelector('main details[open]'))return 'Automatic update waits while your search, filter or other view is in use.';
+  }
   if(!useAppStore.persist.hasHydrated())return 'Wait until the local kitchen data finishes loading before reloading.';
   if(kitchenDirtyConflict()&&!kitchenBackupRequested())return 'Download this tab’s kitchen backup before reloading; an unsaved conflict was detected.';
   return null;
@@ -21,10 +28,10 @@ function reloadBlocker():string|null{
 const reason=(code:string)=>code==='capacity'?'The safe limit of retained kitchen versions has been reached. Save work and finish timers, then close all DinerForged windows once to reset the retained shells.':code==='cohort-retained'?'A previous force update retains an older kitchen. Close every DinerForged window once after saving and finishing timers, then reopen.':code==='legacy'?'This is an older offline cache. Finish your work and close every DinerForged window once to install the compatible updater.':code==='windows'?'The current window could not be identified safely. Open the Recipes library and check again.':'Safe force update could not be verified. Finish your work and close all DinerForged windows once to activate naturally.';
 
 export function DinerUpdatePanel(){
- const [status,setStatus]=useState('Check for a new published version.');
+ const [status,setStatus]=useState('New versions are checked automatically when this kitchen is idle. Timers, drafts and active work are protected.');
  const [latest,setLatest]=useState<string|null>(null),[waiting,setWaiting]=useState(false),[busy,setBusy]=useState(false),[active,setActive]=useState(false);
  const [forceReady,setForceReady]=useState(false),[locked,setLocked]=useState(false),[lockText,setLockText]=useState(''),[lockReady,setLockReady]=useState(false);
- const busyRef=useRef(false),candidate=useRef<Candidate|null>(null),forceTarget=useRef<string|null>(null),dialog=useRef<HTMLDialogElement>(null),prepared=useRef(false);
+ const busyRef=useRef(false),lastActivity=useRef(Date.now()),autoAttempt=useRef(false),candidate=useRef<Candidate|null>(null),forceTarget=useRef<string|null>(null),dialog=useRef<HTMLDialogElement>(null),prepared=useRef(false);
  const supported=typeof navigator!=='undefined'&&'serviceWorker' in navigator&&import.meta.env.PROD;
  const start=()=>{if(busyRef.current)return false;busyRef.current=true;setBusy(true);return true;};
  const stop=()=>{busyRef.current=false;setBusy(false);};
@@ -58,6 +65,37 @@ export function DinerUpdatePanel(){
   return()=>navigator.serviceWorker.removeEventListener('controllerchange',changed);
  },[supported]);
  useEffect(()=>{if(locked&&!dialog.current?.open)dialog.current?.showModal();if(!locked&&dialog.current?.open)dialog.current.close();},[locked]);
+ useEffect(()=>{
+  if(!supported)return;
+  let disposed=false;
+  const activity=()=>{lastActivity.current=Date.now();};
+  for(const type of ['pointerdown','keydown','input','touchstart','wheel','scroll'])window.addEventListener(type,activity,{passive:true,capture:true});
+  try{const raw=sessionStorage.getItem(AUTO_SCROLL);if(raw){sessionStorage.removeItem(AUTO_SCROLL);const x=JSON.parse(raw);if(x?.build===BUILD&&x.path===location.pathname&&x.hash===location.hash&&Number.isFinite(x.y)&&x.y>=0&&x.y<=1000000&&Date.now()-x.at<120000){requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:x.y,behavior:'instant'})));}}}catch{/* no storage dependency */}
+  async function tick(){
+    if(disposed||autoAttempt.current||busyRef.current||automaticBlocker())return;
+    autoAttempt.current=true;
+    try{
+      const t=forceTarget.current;
+      if(t){if(await prove(t)){await flushKitchen();if(!automaticBlocker()&&!kitchenDirtyConflict())replaceCurrent(true,t);}return;}
+      await check();if(disposed||automaticBlocker())return;
+      const next=candidate.current;
+      if(next){await force(true);return;}
+      // A different clean tab may already have activated the published worker.
+      const reg=await navigator.serviceWorker.getRegistration('/');
+      if(!reg||reg.waiting||reg.installing)return;
+      const actual=await activeKitchenBuild(reg);
+      if(!actual||actual===BUILD||!buildPattern.test(actual)||automaticBlocker()||kitchenDirtyConflict())return;
+      const descriptor=await fetch('/version.json',{cache:'no-store',credentials:'same-origin',redirect:'error'}).then(r=>r.ok?r.json():null);
+      if(descriptor?.build!==actual||automaticBlocker()||kitchenDirtyConflict())return;
+      await flushKitchen();if(automaticBlocker()||kitchenDirtyConflict())return;
+      replaceCurrent(true,actual);
+    }catch{/* manual check remains available; never guess */}finally{autoAttempt.current=false;}
+  }
+  const wake=()=>{void tick();};
+  const first=window.setTimeout(wake,AUTO_IDLE_MS+500),interval=window.setInterval(wake,AUTO_CHECK_MS);
+  window.addEventListener('focus',wake);window.addEventListener('online',wake);document.addEventListener('visibilitychange',wake);
+  return()=>{disposed=true;clearTimeout(first);clearInterval(interval);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);document.removeEventListener('visibilitychange',wake);for(const type of ['pointerdown','keydown','input','touchstart','wheel','scroll'])window.removeEventListener(type,activity,true);};
+ },[supported]);
  async function check(){
   if(!start())return;setLatest(null);setForceReady(false);candidate.current=null;setStatus('Checking…');
   try{
@@ -84,23 +122,30 @@ export function DinerUpdatePanel(){
   try{const r=supported?await navigator.serviceWorker.getRegistration('/'):undefined;if(r?.waiting){setStatus('Verified update downloaded. For normal activation, save drafts, finish timers, close every DinerForged window, then reopen.');return;}setStatus('Check for updates first to download the verified release.');}
   finally{stop();}
  }
- async function force(){
+ function replaceCurrent(automatic=false,target?:string){
+  const url=new URL(location.href);
+  if(automatic&&target){try{sessionStorage.setItem(AUTO_SCROLL,JSON.stringify({build:target,path:url.pathname,hash:url.hash,y:Math.max(0,Math.min(scrollY,1000000)),at:Date.now()}));}catch{/* position is best effort */}}
+  url.searchParams.set('__diner_refresh',Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));location.replace(url.href);
+ }
+ function automaticBlocker(){return document.visibilityState!=='visible'||!navigator.onLine||Date.now()-lastActivity.current<AUTO_IDLE_MS?'Waiting for an idle online kitchen.':reloadBlocker(true);}
+ async function force(automatic=false){
   if(!start())return;
   try{
-   const block=reloadBlocker();if(block){setStatus(block);return;}
+   const block=automatic?automaticBlocker():reloadBlocker();if(block){setStatus(block);return;}
    if(!await flushKitchen()){setStatus('This tab has an unsaved or conflicting kitchen. Download a backup before reloading.');return;}
    const r=await navigator.serviceWorker.getRegistration('/'),next=candidate.current;
    if(!next||r?.waiting!==next.worker){setStatus('The waiting release changed. Check for updates again.');return;}
    const reply=await askWorker(next.worker,{type:'dinerforged-update-preflight',activeBuild:BUILD},18000);
    if(reply?.build!==next.build||!reply.canInstall){setStatus(reason(reply?.reason));return;}
-   const finalBlock=reloadBlocker();if(finalBlock){setStatus(finalBlock);return;}
-   if(!confirm('Force update only this kitchen window? Other open DinerForged windows keep their exact older app and timers, but their kitchen edits are blocked to protect newer saved data. Finish timers and save any open drafts first. Proceed?'))return;
+   const finalBlock=automatic?automaticBlocker():reloadBlocker();if(finalBlock){setStatus(finalBlock);return;}
+   if(!automatic&&!confirm('Force update only this kitchen window? Other open DinerForged windows keep their exact older app and timers, but their kitchen edits are blocked to protect newer saved data. Finish timers and save any open drafts first. Proceed?'))return;
    if(!await reserveKitchenGeneration(next.build)){setStatus('Could not safely reserve shared kitchen writes. Use the normal update path.');return;}
+   if(automatic&&automaticBlocker()){await cancelKitchenGeneration(next.build,await activeKitchenBuild());setStatus('Automatic update deferred while this kitchen is in use.');return;}
    forceTarget.current=next.build;prepared.current=true;setLocked(true);setLockReady(false);setLockText('Verifying and activating the new offline kitchen. Do not reload until confirmed.');
    const result=await askWorker(next.worker,{type:'dinerforged-install-update',revision:next.build,activeBuild:BUILD,confirmed:true},22000);
    if(result?.accepted===false){await cancelKitchenGeneration(next.build,await activeKitchenBuild());forceTarget.current=null;prepared.current=false;setLocked(false);setStatus(reason(result.reason));return;}
    setLockText(result?.accepted?'Force update accepted. Waiting for the browser to activate the verified version…':'Force reply pending. Waiting for verified activation…');
-   for(let i=0;i<55;i++){if(await prove(next.build))return;await delay(1000);}
+   for(let i=0;i<55;i++){if(await prove(next.build)){if(automatic&&!automaticBlocker()&&!kitchenDirtyConflict())replaceCurrent(true,next.build);return;}await delay(1000);}
    setLockText('Activation is not yet confirmed. Check activation again, or close all DinerForged windows after finishing timers and saving drafts. Your saved kitchen is protected.');
   }catch{setLockText('Activation could not be verified. Check activation again before reloading.');}
   finally{stop();}
@@ -115,7 +160,7 @@ export function DinerUpdatePanel(){
      const actual=await activeKitchenBuild(r);if(forceTarget.current&&actual!==forceTarget.current){setLockText('The new active version is not confirmed. Check activation before reloading.');return;}}
    if(!confirm('Reload this kitchen page? Saved recipes and shopping data are kept. Any unsaved page input will be discarded.'))return;
    const finalBlock=reloadBlocker();if(finalBlock){setStatus(finalBlock);setLockText(finalBlock);return;}
-   const url=new URL(location.href);url.searchParams.set('__diner_refresh',Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));location.replace(url.href);
+   replaceCurrent();
   }finally{stop();}
  }
  return <details className="df-update" aria-label="App updates">
