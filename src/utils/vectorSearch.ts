@@ -19,13 +19,17 @@ const simplify = (input: string) => input.toLowerCase().normalize('NFKC').replac
 
 export function findSmartSubstitute(ingredientName: string) {
   if (ingredientName.length > CHEF_QUESTION_LIMIT) return null;
-  const clean = simplify(ingredientName);
-  if (!clean) return null;
-  const subject = clean.includes(' for ') ? clean.slice(clean.indexOf(' for ') + 5) : clean;
-  const matched = substitutes.flatMap(item => item.keys.map(key => ({ key, item })))
-    .filter(({key}) => (' ' + subject + ' ').includes(' ' + key + ' '))
-    .sort((a, b) => b.key.length - a.key.length)[0]?.item;
-  return matched ? { substitute: matched.substitute, reasoning: matched.reasoning } : null;
+  const clean=simplify(ingredientName);
+  if(!clean)return null;
+  // Match the whole ingredient, never a word inside compound foods such as
+  // peanut butter, cocoa butter or butter beans. Recognize only known simple
+  // question forms and optional preparation descriptors.
+  const subject=clean
+    .replace(/^(?:what can i use instead of|what can i substitute for|what can i replace|can i substitute(?: for)?|can i replace|(?:a )?substitute for|(?:a )?replacement for|(?:an )?alternative to|out of|i don t have)\s+/,'')
+    .replace(/\s+(?:substitute|replacement|alternative)$/,'')
+    .replace(/^(?:melted|softened|unsalted|salted|chopped|grated|sliced)\s+/,'');
+  const found=substitutes.find(item=>item.keys.some(key=>key===subject));
+  return found?{substitute:found.substitute,reasoning:found.reasoning}:null;
 }
 
 const general = 'I can offer a few built-in cooking tips, not an answer to every question. Try “heavy cream substitute,” “why did my vegetables steam?” or “how to deglaze a pan.” Browse Techniques for more guides.';

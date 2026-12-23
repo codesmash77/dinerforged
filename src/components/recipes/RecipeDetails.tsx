@@ -6,7 +6,10 @@ import { readView,writeView,validServings } from '../../utils/kitchenViewSession
 import { missingRecipeGroceries } from '../../utils/recipeShopping.ts';
 import type { Recipe } from '../../types';
 import { smartScaleIngredients } from '../../utils/smartScaler';
+import { createPantryCoverage } from '../../utils/pantryCoverage';
+import { pantryName,pantryExpired } from '../../utils/pantryInventory';
 import { findSmartSubstitute } from '../../utils/vectorSearch';
+import { RecipeNutritionBadge } from './RecipeNutritionBadge';
 import { ServingScaler } from './ServingScaler';
 import { HandsFreeCookingMode } from './HandsFreeCookingMode';
 import './recipe-archive.css';
@@ -15,12 +18,14 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
   const recipeDialog = useRef<HTMLDialogElement>(null);
   const recipeTitleId = useId();
   const [cooking, setCooking] = useState(false);
+  const pantry=useAppStore(s=>s.pantryItems);
   const [currentServings, setCurrentServings] = useState(() => readView('servings:'+recipe.id,recipe.baseServings || 4,validServings));
   const [available,setAvailable]=useState<Set<string>>(()=>new Set());
   const [shoppingStatus,setShoppingStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const writing=useRef(false);
   const scaledIngredients = smartScaleIngredients(recipe.ingredients || [], recipe.baseServings, currentServings);
+  const coverageFor=createPantryCoverage(scaledIngredients,pantry);
   const availableCount=scaledIngredients.filter(ing=>available.has(ing.id)).length;
   const changeServings=(count:number)=>{setCurrentServings(count);writeView('servings:'+recipe.id,count);setAvailable(new Set());setShoppingStatus('');};
   const addMissing=async()=>{
@@ -78,17 +83,19 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {scaledIngredients.map((ing) => {
                     const sub = findSmartSubstitute(ing.name);
+                    const coverage=coverageFor(ing);
+                    const substituteInPantry=!!sub&&pantry.some(p=>!pantryExpired(p)&&pantryName(p.name)===pantryName(sub.substitute));
                     return (
                       <div key={ing.id} className="df-recipe-detail-ingredient">
                         <label className="df-recipe-detail-ingredient-line df-ingredient-check" data-available={available.has(ing.id)||undefined}>
                           <input type="checkbox" checked={available.has(ing.id)} aria-label={`Available: ${ing.name}`} onChange={event=>setAvailable(previous=>{const next=new Set(previous);if(event.target.checked)next.add(ing.id);else next.delete(ing.id);return next;})}/>
-                          <span>{ing.name}</span>
+                          <span>{ing.name}{coverage.known&&<small className="block text-xs text-emerald-700 dark:text-emerald-300">{coverage.covered?'Pantry lists enough · verify and check':'Listed in pantry · verify amount'}</small>}</span>
                           <span className="df-recipe-detail-quantity">{ing.amount} {ing.unit}</span>
                         </label>
                         {sub && (
                           <details className="df-recipe-detail-sub df-recipe-swap">
                             <summary>Possible substitute <ChevronDown size={14} aria-hidden="true"/></summary>
-                            <p><strong>{sub.substitute}</strong> — {sub.reasoning}</p>
+                            <p><strong>{sub.substitute}</strong> — {sub.reasoning}{substituteInPantry&&<small className="block mt-1 text-emerald-700 dark:text-emerald-300">This alternative is listed in your pantry. Check quantity, suitability and allergens yourself.</small>}</p>
                           </details>
                         )}
                       </div>
@@ -99,6 +106,7 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
                 <p className="df-recipe-detail-sub" role="status">{shoppingStatus}</p>
               </div>
 
+              <RecipeNutritionBadge ingredients={scaledIngredients}/>
               <div>
                 <h3 className="df-recipe-detail-section mb-3">Instructions</h3>
                 <ol className="space-y-3">

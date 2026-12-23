@@ -7,7 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 import { aggregateRecipeIngredients } from '../utils/aggregator';
 import { Recipe } from '../types';
 
-import { pantryName, pantryExpired } from '../utils/pantryInventory';
+import { createPantryCoverage } from '../utils/pantryCoverage';
 import { combineShoppingItems, shoppingListText, type CustomShoppingItem } from '../utils/shoppingList';
 
 export const ShoppingListPage: React.FC = () => {
@@ -57,6 +57,7 @@ export const ShoppingListPage: React.FC = () => {
   }
 
   const combinedCategories = combineShoppingItems(aggregateRecipeIngredients(allWeeklyRecipes), customItems);
+  const coverageFor=createPantryCoverage([...combinedCategories.values()].flat(),pantry);
   let totalItemsCount = 0;
   let checkedCount = 0;
   for (const items of combinedCategories.values()) {
@@ -196,6 +197,7 @@ export const ShoppingListPage: React.FC = () => {
                 {items.map((item) => {
                   const isChecked = !!checkedShoppingItems[item.id];
                   const isCustom = item.id.startsWith('custom-');
+                  const coverage=coverageFor(item);
 
                   return (
                     <div
@@ -213,7 +215,7 @@ export const ShoppingListPage: React.FC = () => {
                         {isChecked ? <CheckSquare className="h-5 w-5 shrink-0 text-culinary-500 print:hidden" aria-hidden="true" /> : <Square className="h-5 w-5 shrink-0 text-slate-400 print:hidden" aria-hidden="true" />}
                         <span className="text-sm font-semibold text-slate-900 dark:text-white print:text-black break-words min-w-0">
                           {item.name}
-                          {pantry.some(p=>!pantryExpired(p)&&pantryName(p.name)===pantryName(item.name))&&<small className="block text-xs font-medium text-emerald-700 dark:text-emerald-300 print:hidden">In saved pantry · check quantity</small>}
+                          {coverage.known&&<small className="block text-xs font-medium text-emerald-700 dark:text-emerald-300 print:hidden">{coverage.covered?'Saved pantry amount covers matching groceries · tap to check':'In saved pantry · check quantity'}</small>}
                         </span>
                       </button>
 

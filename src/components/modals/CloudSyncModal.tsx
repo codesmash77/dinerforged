@@ -38,6 +38,25 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
   const [identityState, setIdentityState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [identityAttempt, setIdentityAttempt] = useState(0);
   const [driveOpen, setDriveOpen] = useState(false);
+  const lateRecoveryUsed=useRef(false);
+  useEffect(()=>{
+    if(!isOpen||!driveOpen){lateRecoveryUsed.current=false;return;}
+    if(identityState!=='failed'||grant||lateRecoveryUsed.current)return;
+    // A slow response may register GIS immediately after the load timeout.
+    // Recover at most once without another network request or user click.
+    let interval:number|undefined;
+    const check=()=>{
+      if(lateRecoveryUsed.current||typeof window.google?.accounts?.oauth2?.initTokenClient!=='function')return;
+      lateRecoveryUsed.current=true;
+      if(interval!==undefined)window.clearInterval(interval);
+      setIdentityAttempt(value=>value+1);
+    };
+    check();
+    if(lateRecoveryUsed.current)return;
+    interval=window.setInterval(check,500);
+    const timeout=window.setTimeout(()=>window.clearInterval(interval),60_000);
+    return()=>{window.clearInterval(interval);window.clearTimeout(timeout);};
+  },[isOpen,driveOpen,identityState,grant]);
 
   useEffect(() => {
     if (!isOpen || !driveOpen || driveGrantIsFresh(grant) || !clientId) return;

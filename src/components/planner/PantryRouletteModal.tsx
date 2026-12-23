@@ -78,7 +78,7 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
         <div className="mt-4 space-y-4">
           <section className="rounded-xl border border-slate-300 p-3 dark:border-slate-700" aria-label="Saved pantry inventory">
             <h3 className="text-sm font-bold">Saved pantry · {inventory.length} items</h3>
-            <p className="mt-1 text-xs">Record what you have, optional quantity and expiry. Dates are reminders, not food-safety guarantees. Past-expiry items are excluded from recipe matching.</p>
+            <p className="mt-1 text-xs">Record what you have, optional decimal quantity, unit and expiry. Known compatible quantities can help check groceries; dates are reminders, not food-safety guarantees. Past-expiry items are excluded from recipe matching.</p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <label className="text-xs font-semibold">Item name<input aria-label="Pantry item name" maxLength={120} value={inventoryDraft.name} onChange={e=>setInventoryDraft(v=>({...v,name:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent p-2"/></label>
               <label className="text-xs font-semibold">Quantity (optional)<input aria-label="Pantry quantity" maxLength={30} value={inventoryDraft.amount} placeholder="e.g. 250" onChange={e=>setInventoryDraft(v=>({...v,amount:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent p-2"/></label>

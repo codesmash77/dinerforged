@@ -1,5 +1,4 @@
 import { readMealMeasure, splitMealInstructions } from './mealMeasure';
-import { estimateNutrition } from './nutritionCalculator';
 import { Recipe, Ingredient, InstructionStep, IngredientCategory } from '../types';
 
 export function normalizeMealDbRecipe(meal: any): Recipe {

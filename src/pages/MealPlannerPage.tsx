@@ -9,6 +9,7 @@ import { useAppStore } from '../store/useAppStore';
 import { calculateInventoryReuseIndex } from '../utils/planOptimizer';
 import { RecipePickerModal } from '../components/planner/RecipePickerModal';
 import { PantryRouletteModal } from '../components/planner/PantryRouletteModal';
+import { RecipeNutritionBadge } from '../components/recipes/RecipeNutritionBadge';
 import { FlavorAnalyticsWidget } from '../components/planner/FlavorAnalyticsWidget';
 
 const DAYS: (keyof WeeklyPlan)[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -201,6 +202,7 @@ export const MealPlannerPage: React.FC = () => {
 
         <div className="md:col-span-2">
           <FlavorAnalyticsWidget plan={weeklyPlan} />
+          {hasMeals&&<RecipeNutritionBadge context="planned recipes" ingredients={Object.values(weeklyPlan).flatMap(day=>MEALS.flatMap(meal=>day?.[meal]?.ingredients??[]))}/>}
         </div>
       </div>
 
