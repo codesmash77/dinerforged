@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const path=fileURLToPath(new URL('../src/services/googleDriveSync.ts',import.meta.url));
 const source=await build({ entryPoints:[path],bundle:true,write:false,platform:'node',format:'esm' });
-const { uploadBackupToDrive, downloadBackupFromDrive, initGoogleTokenClient, driveGrantIsFresh, DriveRequestError }=await import('data:text/javascript,'+encodeURIComponent(source.outputFiles[0].text));
+const { uploadBackupToDrive, downloadBackupFromDrive, initGoogleTokenClient, driveGrantIsFresh, DriveRequestError, loadGoogleIdentity }=await import('data:text/javascript,'+encodeURIComponent(source.outputFiles[0].text));
 
 test('Drive uses multipart/related with the metadata followed by the JSON backup', async t => {
   const fetch=t.mock.method(globalThis,'fetch',async (input,settings) => {
@@ -77,4 +77,20 @@ test('expired authorization and wrong upload identity cannot claim success',asyn
   assert.equal(fetch.mock.callCount(),1);
   fetch.mock.mockImplementation(async url=>new URL(url).pathname==='/drive/v3/files'?Response.json({files:[{id:'existing'}]}):Response.json({id:'wrong'}));
   await assert.rejects(uploadBackupToDrive({test:true},'fictional'),/did not confirm/);
+});
+
+test('late GIS API registration resolves without requiring a retry click',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const listeners={};let removed=false;
+  globalThis.window={setTimeout,clearTimeout,setInterval,clearInterval};
+  globalThis.document={createElement(){return {addEventListener(event,fn){listeners[event]=fn;},remove(){removed=true;}};},head:{append(){}}};
+  try{
+    const promise=loadGoogleIdentity();
+    listeners.load(); // load event precedes GIS global registration
+    t.mock.timers.tick(15_000);
+    window.google={accounts:{oauth2:{initTokenClient(){}}}};
+    t.mock.timers.tick(250);
+    await promise;
+    assert.equal(removed,false);
+  }finally{delete globalThis.document;delete globalThis.window;t.mock.timers.reset();}
 });

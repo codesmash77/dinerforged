@@ -1,12 +1,13 @@
 import { KitchenConflictBanner } from '../pwa/KitchenConflictBanner';
 import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
-import React, { useState, useEffect, useRef, useId } from 'react';
+import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Image as ImageIcon, Upload } from 'lucide-react';
 import { Recipe, Ingredient, InstructionStep, MeasurementUnit, IngredientCategory } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { RecipeNutritionBadge } from './RecipeNutritionBadge';
 import { RecipeDraftImport } from './RecipeDraftImport';
+import { readSessionDraft,writeSessionDraft,clearSessionDraft,isManualSession,draftSourceVersion,type ManualSession } from '../../utils/recipeDraftSession';
 import { validateManualRecipeDraft } from '../../utils/manualRecipeDraft';
 
 interface CustomRecipeModalProps {
@@ -45,6 +46,13 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   const [instructions, setInstructions] = useState<{ id: string; text: string }[]>([]);
   const [imageUrl, setImageUrl] = useState<string>('');
   const [formError, setFormError] = useState('');
+  const draftKey='manual:'+(recipeToEdit?.id??'new');
+  const sourceVersion=useMemo(()=>draftSourceVersion(recipeToEdit),[recipeToEdit]);
+  const [conflictingDraft,setConflictingDraft]=useState<ManualSession|null>(null);
+  const [readyKey,setReadyKey]=useState('');
+  const [draftStatus,setDraftStatus]=useState('');
+  const savedBaseline=useRef('');
+  const savedClose=useRef(false);
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const showError = (message: string) => {
@@ -52,8 +60,19 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
     requestAnimationFrame(() => formRef.current?.scrollTo({ top: 0, behavior: 'instant' }));
   };
 
+  const applySaved=(saved:ManualSession)=>{
+      setTitle(saved.title);setCuisine(saved.cuisine);setPrepTime(saved.prepTime);setCookTime(saved.cookTime);setBaseServings(saved.baseServings);setDifficulty(saved.difficulty);
+      setIngredients(saved.ingredients.map(i=>({...i,unit:MEASUREMENT_UNITS.includes(i.unit as MeasurementUnit)?i.unit as MeasurementUnit:'unit',category:INGREDIENT_CATEGORIES.includes(i.category as IngredientCategory)?i.category as IngredientCategory:'Other'})));
+      setInstructions(saved.instructions);setImageUrl(recipeToEdit?.imageUrl||'');
+      savedBaseline.current='pending';setReadyKey(draftKey);setDraftStatus('Resumed your local draft.'+(saved.coverChanged?' Unsaved cover images are not retained; reselect your cover if needed.':''));setConflictingDraft(null);
+  };
   useEffect(() => {
-    setFormError('');
+    if(!isOpen){setReadyKey('');return;}
+    savedClose.current=false;setFormError('');setDraftStatus('');
+    const saved=readSessionDraft(draftKey,isManualSession);
+    setConflictingDraft(null);
+    if(saved&&saved.sourceVersion===sourceVersion){applySaved(saved);return;}
+    if(saved)setConflictingDraft(saved);
     if (recipeToEdit) {
       setTitle(recipeToEdit.title || '');
       setCuisine(recipeToEdit.cuisine || '');
@@ -87,10 +106,21 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
       );
 
       setImageUrl(recipeToEdit.imageUrl || '');
-    } else {
-      resetForm();
-    }
-  }, [recipeToEdit, isOpen]);
+    } else {resetForm();}
+    // The first rendered form state is a baseline, not an unsaved draft.
+    savedBaseline.current='pending';setReadyKey(draftKey);
+  }, [recipeToEdit, isOpen,draftKey,sourceVersion]);
+  useEffect(()=>{
+    if(!isOpen||readyKey!==draftKey||savedClose.current||conflictingDraft)return;
+    const snapshot:ManualSession={sourceVersion,title,cuisine,prepTime,cookTime,baseServings,difficulty,ingredients:ingredients.map(({id,name,amount,unit,category})=>({id,name,amount,unit,category})),instructions,coverChanged:imageUrl!==(recipeToEdit?.imageUrl||'')};
+    const raw=JSON.stringify(snapshot);
+    if(savedBaseline.current==='pending'){savedBaseline.current=raw;return;}
+    if(raw===savedBaseline.current)return;
+    if(!isManualSession(snapshot)||!writeSessionDraft(draftKey,snapshot)){setDraftStatus('Could not save this draft locally. Keep this editor open until saved.');return;}
+    savedBaseline.current=raw;setDraftStatus('Draft text saved in this tab. Unsaved photos are not retained.');
+  },[readyKey,isOpen,draftKey,sourceVersion,conflictingDraft,title,cuisine,prepTime,cookTime,baseServings,difficulty,ingredients,instructions,imageUrl,recipeToEdit]);
+  const clearDraft=()=>{savedClose.current=true;clearSessionDraft(draftKey);if(!recipeToEdit)clearSessionDraft('import:new');};
+
 
   const resetForm = () => {
     setTitle('');
@@ -165,13 +195,13 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
     if(!canEditKitchen())return;
     if (recipeToEdit && window.confirm(`Are you sure you want to delete "${recipeToEdit.title}"?`)) {
       deleteCustomRecipe(recipeToEdit.id);
-      if(await flushKitchen())onClose();
+      if(await flushKitchen()){clearDraft();onClose();}
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditKitchen()) return;
+    if (!canEditKitchen() || conflictingDraft) return;
     const error = validateManualRecipeDraft({ title, cuisine, prepTime, cookTime, baseServings, ingredients, instructions, imageUrl });
     if (error) { showError(error); return; }
     setFormError('');
@@ -210,6 +240,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
     }
 
     if(!await flushKitchen())return;
+    clearDraft();
     onClose();
     resetForm();
   };
@@ -228,6 +259,8 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
 
         <form ref={formRef} noValidate onSubmit={handleSubmit} className="mt-4 space-y-6 max-h-[75vh] overflow-y-auto pr-2">
           <KitchenConflictBanner />
+          {conflictingDraft&&<section role="alert" className="rounded-lg border border-amber-600 p-3 text-sm"><p>The saved recipe changed since this draft was created. Choose which text to work with before saving.</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>applySaved(conflictingDraft)} className="min-h-11 rounded-lg border px-3">Restore older draft for review</button><button type="button" onClick={()=>{clearSessionDraft(draftKey);setConflictingDraft(null);savedBaseline.current='pending';}} className="min-h-11 rounded-lg border px-3">Keep current recipe</button></div></section>}
+          {draftStatus&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2 text-xs"><span role="status">{draftStatus}</span><button type="button" onClick={()=>{if(window.confirm('Discard this unsaved draft? Your saved recipe remains unchanged.')){clearDraft();onClose();}}} className="min-h-11 rounded-lg border px-3 font-semibold">Discard draft</button></div>}
           {formError && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100">{formError}</p>}
 
           {!recipeToEdit && <RecipeDraftImport units={MEASUREMENT_UNITS} categories={INGREDIENT_CATEGORIES} apply={draft => {
@@ -498,10 +531,10 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                 onClick={onClose}
                 className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
               >
-                Cancel
+                Close (keep draft)
               </button>
               <button
-                type="submit"
+                type="submit" disabled={Boolean(conflictingDraft)}
                 className="rounded-lg bg-culinary-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-culinary-400 transition-colors"
               >
                 Save Recipe

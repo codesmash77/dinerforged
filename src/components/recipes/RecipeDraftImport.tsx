@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { structuredRecipe } from '../../../shared/structuredRecipe';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { Ingredient, IngredientCategory, MeasurementUnit } from '../../types';
+import { readSessionDraft,writeSessionDraft,clearSessionDraft,isImportSession } from '../../utils/recipeDraftSession';
 import { RecipeVoiceDictation } from './RecipeVoiceDictation';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
@@ -122,18 +123,33 @@ export function RecipeDraftImport({ apply, units, categories }: {
   units: MeasurementUnit[];
   categories: IngredientCategory[];
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [kind, setKind] = useState<'text' | 'photo' | 'dish'>('text');
-  const [rawText, setRawText] = useState('');
+  const [restored]=useState(()=>readSessionDraft('import:new',isImportSession));
+  const [expanded, setExpanded] = useState(restored?.expanded??false);
+  const [kind, setKind] = useState<'text' | 'photo' | 'dish'>(restored?.kind??'text');
+  const [rawText, setRawText] = useState(restored?.rawText??'');
   const [recording, setRecording] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
-  const [dishHint, setDishHint] = useState('');
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [reviewNote, setReviewNote] = useState('');
+  const [dishHint, setDishHint] = useState(restored?.dishHint??'');
+  const [draft, setDraft] = useState<Draft | null>(()=>{try{
+    const raw=object(restored?.draft);
+    if(!raw)return null;
+    const restoredDraft=parseDraft({recipe:{title:raw.title,cuisine:raw.cuisine,prepTimeMinutes:raw.prepTime,cookTimeMinutes:raw.cookTime,baseServings:raw.servings,difficulty:raw.difficulty,ingredients:raw.ingredients,instructions:raw.instructions}},units,categories,true);
+    if(Array.isArray(raw.missing)&&raw.missing.every(v=>typeof v==='string'&&v.length<300))restoredDraft.missing=raw.missing.slice(0,100);
+    return restoredDraft;
+  }catch{return null;}});
+  const [storageWarning,setStorageWarning]=useState(false);
+  const [reviewNote, setReviewNote] = useState(restored?.reviewNote??'');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
   const online = useOnlineStatus();
+  useEffect(()=>{
+    if(!rawText&&!dishHint&&!draft&&!reviewNote){clearSessionDraft('import:new');return;}
+    // A generated or transcribed draft retains only reviewed text and fields;
+    // a selected source photo and generated cover remain memory-only.
+    const textDraft=draft?{title:draft.title,cuisine:draft.cuisine,prepTime:draft.prepTime,cookTime:draft.cookTime,servings:draft.servings,difficulty:draft.difficulty,ingredients:draft.ingredients,instructions:draft.instructions,missing:draft.missing}:null;
+    setStorageWarning(!writeSessionDraft('import:new',{kind,rawText,dishHint,draft:textDraft,reviewNote,expanded}));
+  },[kind,rawText,dishHint,draft,reviewNote,expanded]);
   useEffect(() => () => { const previous = active.current; active.current = null; previous?.abort(); }, []);
 
   async function request() {
@@ -171,7 +187,7 @@ export function RecipeDraftImport({ apply, units, categories }: {
       const data: unknown = await response.json().catch(() => undefined);
       if (kind === 'dish' && object(data)?.source !== 'estimated-dish') throw new Error('A dish estimate was not returned. Try again or start a manual recipe.');
       if (active.current === controller) {
-        const next = parseDraft(data, units, categories, kind === 'text');
+        const next = parseDraft(data, units, categories, true);
         if (kind === 'dish' && 'imageBase64' in body && typeof body.imageBase64 === 'string') next.coverImage = body.imageBase64;
         setDraft(next);
       }
@@ -201,7 +217,10 @@ export function RecipeDraftImport({ apply, units, categories }: {
       }
       setExpanded(!expanded);
     }}>Snap, Speak, Save · Import a recipe</button>
-    {reviewNote && <p role="status" className="mt-2 text-sm">{reviewNote}</p>}
+    {restored&&(rawText||draft||dishHint)&&<p className="mt-2 text-xs">Resumed local import text. Source photos are not stored; choose one again if needed.</p>}
+    {storageWarning&&<p role="status" className="mt-2 text-xs">This import could not be saved locally. Keep the editor open or use the draft before leaving.</p>}
+    {(rawText||draft||dishHint)&&<button type="button" className="mt-2 min-h-11 rounded border px-3 text-xs" onClick={()=>{if(window.confirm('Discard this unsaved import text?')){setRawText('');setDishHint('');setDraft(null);setReviewNote('');setPhoto(null);clearSessionDraft('import:new');}}}>Discard import draft</button>}
+    {reviewNote && <p role="status"  className="mt-2 text-sm">{reviewNote}</p>}
     {expanded && <div className="mt-3 space-y-3">
       <p className="text-sm">Read structured text locally, extract a written recipe photo, or create an estimated recipe inspired by a plated dish. Photos and unstructured text are sent to the free AI provider only when you request a draft. Review quantities and ingredients before saving; a dish photo cannot reveal the original recipe or allergens.</p>
       {!online && <p role="status" className="text-sm">Offline: structured text works here. Photos and free-form text need an internet connection.</p>}

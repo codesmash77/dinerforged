@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X, Play, Pause, RotateCcw, Grip, Timer, BellRing } from 'lucide-react';
 import { remainingAt, timerProgress, readTimerSession, saveTimerSession } from '../../utils/kitchenTimer';
 
+import { readNamedTimers,saveNamedTimers,makeNamedTimer,pauseResumeNamed,normalizeNamedTimers,timerRemaining,type NamedTimer } from '../../utils/namedKitchenTimers';
 import './kitchen-timer.css';
 
 type Point = { x: number; y: number };
@@ -49,6 +50,13 @@ export const SmartKitchenAssistant: React.FC = () => {
   const [isRunning, setIsRunning] = useState(savedTimer.deadline!==null);
   const [timerEngaged,setTimerEngaged]=useState(savedTimer.engaged);
   const [timerLabel, setTimerLabel] = useState(savedTimer.label);
+  const [namedTimers,setNamedTimers]=useState(readNamedTimers);
+  const [newName,setNewName]=useState('');
+  const [newMinutes,setNewMinutes]=useState('5');
+  const [namedNow,setNamedNow]=useState(Date.now);
+  const [namedStatus,setNamedStatus]=useState('');
+  const namedBusy=namedTimers.some(t=>timerRemaining(t,namedNow)>0);
+  useEffect(()=>{if(!saveNamedTimers(namedTimers))setNamedStatus('Extra timers cannot be restored after refresh in this browser.');},[namedTimers]);
   useEffect(()=>{try{saveTimerSession(sessionStorage,{label:timerLabel,initial:initialDuration,left:timeLeft,deadline:deadline.current,engaged:timerEngaged});}catch{/* storage is optional */}},[timerLabel,initialDuration,timeLeft,timerEngaged,isRunning]);
 
   React.useLayoutEffect(() => {
@@ -162,6 +170,25 @@ export const SmartKitchenAssistant: React.FC = () => {
 
   useEffect(() => () => { void audio.current?.close().catch(() => {}); audio.current = null; }, []);
 
+  useEffect(()=>{
+    if(!namedTimers.some(t=>t.deadline!==null))return;
+    const update=()=>{
+      const now=Date.now();setNamedNow(now);
+      const completed=namedTimers.filter(t=>t.deadline!==null&&timerRemaining(t,now)===0);
+      if(!completed.length)return;
+      setNamedTimers(prev=>normalizeNamedTimers(prev,now));
+      const ctx=audio.current;if(!ctx||ctx.state!=='running')return;
+      try{const oscillator=ctx.createOscillator(),gain=ctx.createGain();oscillator.frequency.value=660;oscillator.connect(gain);gain.connect(ctx.destination);gain.gain.setValueAtTime(.15,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.45);oscillator.start();oscillator.stop(ctx.currentTime+.45);}catch{/* visual completion still available */}
+    };
+    update();const id=window.setInterval(update,250);
+    document.addEventListener('visibilitychange',update);
+    return()=>{window.clearInterval(id);document.removeEventListener('visibilitychange',update);};
+  },[namedTimers]);
+  const startNamed=()=>{
+    const timer=makeNamedTimer(crypto.randomUUID(),newName,Number(newMinutes),Date.now());
+    if(!timer||namedTimers.length>=8){setNamedStatus('Enter a name and duration between one second and 24 hours; up to eight extra timers.');return;}
+    unlockChime();setNamedTimers(prev=>[...prev,timer]);setNamedNow(Date.now());setNewName('');setNamedStatus('');
+  };
   const setPresetTimer = (seconds: number, label: string) => {
     setTimerEngaged(true);
     unlockChime();
@@ -205,14 +232,16 @@ export const SmartKitchenAssistant: React.FC = () => {
   };
 
   const progressPercentage = timerProgress(initialDuration, timeLeft);
-  const stateText = timeLeft === 0 ? 'Timer complete' : isRunning ? 'Timer running' : 'Kitchen timer';
+  const anyRunning=isRunning||namedTimers.some(t=>t.deadline!==null);
+  const anyComplete=timeLeft===0||namedTimers.some(t=>timerRemaining(t,namedNow)===0);
+  const stateText=anyRunning?'Timer running':anyComplete?'Timer complete':'Kitchen timer';
 
   return (
     <div ref={areaRef} className="df-timer-area">
       <div
         ref={widgetRef}
         className="df-timer-widget"
-        data-diner-timer-busy={String(isOpen || timerEngaged || isRunning)}
+        data-diner-timer-busy={String(isOpen || timerEngaged || isRunning || namedBusy)}
         style={space ? { left: position.x * space.x, top: position.y * space.y, right: "auto", bottom: "auto" } : undefined}
         onKeyDown={(event) => {
           if (!isOpen || event.key !== 'Escape') return;
@@ -344,6 +373,18 @@ export const SmartKitchenAssistant: React.FC = () => {
             </div>
           </div>
 
+          <details className="rounded-xl border border-slate-300 p-2 dark:border-slate-700" open={namedTimers.length?true:undefined}>
+            <summary className="min-h-10 cursor-pointer py-2 text-xs font-bold">Extra named timers · {namedTimers.length}/8</summary>
+            <div className="grid gap-2">
+              <label className="text-xs font-semibold">Name<input aria-label="Extra timer name" value={newName} onChange={e=>setNewName(e.target.value)} maxLength={64} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-2"/></label>
+              <div className="flex items-end gap-2"><label className="min-w-0 flex-1 text-xs font-semibold">Minutes<input aria-label="Extra timer minutes" type="number" min={.02} max={1440} step="any" value={newMinutes} onChange={e=>setNewMinutes(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-2"/></label><button type="button" onClick={startNamed} disabled={namedTimers.length>=8||!newName.trim()} className="min-h-11 rounded-lg bg-culinary-500 px-3 text-xs font-bold text-slate-950 disabled:opacity-50">Start extra timer</button></div>
+              {namedStatus&&<p role="status" className="text-xs">{namedStatus}</p>}
+              <ul className="max-h-48 overflow-auto space-y-2">
+                {namedTimers.map(t=><li key={t.id} className="rounded-lg border p-2"><div className="flex justify-between gap-2 text-xs"><strong className="break-all">{t.name}</strong><span role="timer">{formatTime(timerRemaining(t,namedNow))}</span></div><div className="flex flex-wrap gap-2 mt-1"><button type="button" onClick={()=>{unlockChime();setNamedTimers(prev=>prev.map(x=>x.id===t.id?pauseResumeNamed(x,Date.now()):x));setNamedNow(Date.now());}} className="min-h-11 rounded border px-2 text-xs">{t.deadline!==null?'Pause':t.left?'Resume':'Restart'} {t.name}</button><button type="button" aria-label={'Remove '+t.name+' timer'} onClick={()=>setNamedTimers(prev=>prev.filter(x=>x.id!==t.id))} className="min-h-11 rounded border px-2 text-xs">Remove</button>{timerRemaining(t,namedNow)===0&&<span role="status" className="text-xs font-semibold">Complete</span>}</div></li>)}
+              </ul>
+            </div>
+          </details>
+
           {/* Quick Preset Buttons */}
           <div className="space-y-1.5">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Quick Presets</span>
@@ -379,7 +420,7 @@ export const SmartKitchenAssistant: React.FC = () => {
           title={stateText}
           onClick={() => setIsOpen(true)}
           className="df-timer-trigger"
-          data-status={timeLeft === 0 ? 'done' : isRunning ? 'active' : 'idle'}
+          data-status={anyRunning?'active':anyComplete?'done':'idle'}
         >
           {timeLeft === 0
             ? <BellRing aria-hidden="true" className="h-5 w-5" />

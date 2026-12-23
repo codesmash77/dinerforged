@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useId, useLayoutEffect
 import { X, ChevronLeft, ChevronRight, Mic, Play, Pause, RotateCcw, Volume2, AlertCircle } from 'lucide-react';
 import { Recipe, Ingredient } from '../../types';
 import { useRecipeVoice } from '../../hooks/useRecipeVoice';
-import { prepKey, readCookingPrep, saveCookingPrep } from '../../utils/cookingPrep';
+import { draftSourceVersion } from '../../utils/recipeDraftSession';
+import { prepKey, readCookingPrep, saveCookingPrep, readCookingStep, saveCookingStep } from '../../utils/cookingPrep';
 import { beginCookingTimer, cookingSeconds, readCookingTimer, saveCookingTimer, toggleCookingTimer } from '../../utils/cookingTimer';
 
 type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
@@ -40,7 +41,10 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
     dialog.querySelector<HTMLElement>('[data-cooking-close]')?.focus();
     return () => { if (dialog.open) dialog.close(); };
   }, []);
-  const [currentStep, setCurrentStep] = useState(0);
+  const instructionCount=(recipe.instructions||[]).filter(step=>Boolean((typeof step==='string'?step:step?.text)?.trim())).length;
+  const cookingKey=recipe.id+':'+servings+':'+draftSourceVersion(recipe.instructions);
+  const [currentStep, setCurrentStep] = useState(()=>readCookingStep(cookingKey,instructionCount));
+  useEffect(()=>saveCookingStep(cookingKey,currentStep),[cookingKey,currentStep]);
   const checklistKey=prepKey(recipe.id,servings,ingredients);
   const [checkedIngredients,setCheckedIngredients]=useState<string[]>(()=>{try{return readCookingPrep(window.sessionStorage,checklistKey,ingredients.map(i=>i.id));}catch{return [];}});
   const [checklistWarning,setChecklistWarning]=useState(false);
@@ -50,14 +54,21 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
   };
   const [voiceState, setVoiceState] = useState<VoiceState>('off');
   const [micError, setMicError] = useState<string | null>(null);
-  const [timer, setTimer] = useState(() => readCookingTimer(recipe.id));
+  const timerKey=cookingKey+':step:'+currentStep;
+  const [timer, setTimer] = useState(() => readCookingTimer(timerKey)??readCookingTimer(recipe.id));
   const [timerSeconds, setTimerSeconds] = useState(() => cookingSeconds(timer, Date.now()));
   const isTimerActive = timer !== null && 'endAt' in timer && (timerSeconds || 0) > 0;
   const changeTimer = (next: ReturnType<typeof readCookingTimer>) => {
-    saveCookingTimer(recipe.id, next);
+    saveCookingTimer(timerKey, next);
     setTimer(next);
     setTimerSeconds(cookingSeconds(next, Date.now()));
   };
+  useEffect(()=>{
+    // Migrate the previous release's one-per-recipe timer to its current step.
+    const existing=readCookingTimer(timerKey),legacy=readCookingTimer(recipe.id);
+    if(legacy){if(!existing)saveCookingTimer(timerKey,legacy);saveCookingTimer(recipe.id,null);}
+    const next=existing??legacy;setTimer(next);setTimerSeconds(cookingSeconds(next,Date.now()));
+  },[timerKey,recipe.id]);
   const { speak, stop: stopSpeech, isSpeaking } = useRecipeVoice();
   const recognizer = useRef<CookingRecognition | null>(null);
   const voiceWanted = useRef(false);
@@ -261,6 +272,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
             <span>Repeat Step</span>
           </button>
         </div>
+        <div role="progressbar" aria-label="Cooking step progress" aria-valuemin={1} aria-valuemax={instructionsList.length} aria-valuenow={currentStep+1} className="mb-4 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full bg-culinary-400 transition-[width]" style={{width:((currentStep+1)/Math.max(1,instructionsList.length)*100)+'%'}}/></div>
         <p className="break-words text-2xl font-medium leading-relaxed tracking-wide text-slate-100 md:text-4xl">
           {instructionsList[currentStep]}
         </p>
@@ -278,7 +290,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
         {/* Dynamic Timer Widget */}
         <div className="mt-7 flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Cooking quick timer presets">
-            <span className="w-full text-sm font-semibold text-slate-300 sm:w-auto sm:pr-1">Quick timer</span>
+            <span className="w-full text-sm font-semibold text-slate-300 sm:w-auto sm:pr-1">Timer for step {currentStep+1}</span>
             {[3, 5, 10, 15].map((m) => (
               <button
                 key={m}
@@ -315,7 +327,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
           )}
         </div>
         {timerSeconds === 0 && <p role="status" className="mt-2 text-xs font-semibold text-culinary-300">Cooking timer complete.</p>}
-        <p className="mt-2 text-xs text-slate-400">This visual timer stays with this recipe in this browser tab, including refresh. The floating Kitchen timer is separate.</p>
+        <p className="mt-2 text-xs text-slate-400">Each step has its own countdown in this tab, including refresh. Returning to a step restores its timer. The floating Kitchen timer is separate.</p>
       </div>
 
       {/* Bottom Step Navigation */}

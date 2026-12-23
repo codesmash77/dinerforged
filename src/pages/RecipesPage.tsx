@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, RotateCcw } from 'lucide-react';
 import { recipes as seedRecipes } from '../data/recipes';
 import { Recipe } from '../types';
@@ -7,6 +7,8 @@ import { RecipeCard } from '../components/recipes/RecipeCard';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
 import '../components/recipes/recipe-archive.css';
+import { readView,writeView,validString } from '../utils/kitchenViewSession';
+import { readSessionDraft,isManualSession,isImportSession } from '../utils/recipeDraftSession';
 import { useDecorativeVisibility } from '../hooks/useDecorativeVisibility';
 
 export const RecipesPage: React.FC = () => {
@@ -15,8 +17,10 @@ export const RecipesPage: React.FC = () => {
   const deletedRecipeIds = useAppStore((state) => state.deletedRecipeIds || []);
   const purgeAndResetStorage = useAppStore((state) => state.purgeAndResetStorage);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCuisine, setSelectedCuisine] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState(()=>readView('recipe-search','',validString));
+  const [selectedCuisine, setSelectedCuisine] = useState(()=>readView('recipe-cuisine','All',validString));
+  useEffect(()=>writeView('recipe-search',searchQuery.slice(0,200)),[searchQuery]);
+  useEffect(()=>writeView('recipe-cuisine',selectedCuisine),[selectedCuisine]);
 
   const [activeRecipe, setActiveRecipe] = useState<Recipe | null>(null);
   const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
@@ -32,6 +36,7 @@ export const RecipesPage: React.FC = () => {
     return ['All', 'Custom', ...list];
   }, [allRecipes]);
 
+  useEffect(()=>{if(!cuisines.includes(selectedCuisine))setSelectedCuisine('All');},[cuisines,selectedCuisine]);
   const filteredRecipes = useMemo(() => {
     return allRecipes.filter((recipe) => {
       const matchesSearch =
@@ -66,7 +71,7 @@ export const RecipesPage: React.FC = () => {
           <p className="df-archive-intro">Cook something worth remembering. Explore global dishes, adjust the yield, or add a recipe of your own.</p>
         </div>
         <button type="button" onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }} className="df-archive-add">
-          <Plus aria-hidden="true" className="h-4 w-4" /> Create Custom Recipe
+          <Plus aria-hidden="true" className="h-4 w-4" /> Create Custom Recipe{!isCustomModalOpen&&(readSessionDraft('manual:new',isManualSession)||readSessionDraft('import:new',isImportSession))&&<span aria-hidden="true" className="text-xs"> · resume local draft</span>}
         </button>
       </header>
 

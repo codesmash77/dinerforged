@@ -7,23 +7,28 @@ const BACKUP_FILENAME = 'dinerforged-backup.json';
 let identityLoad: Promise<void> | undefined;
 
 export function loadGoogleIdentity(): Promise<void> {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (typeof window.google?.accounts?.oauth2?.initTokenClient==='function') return Promise.resolve();
   if (identityLoad) return identityLoad;
   identityLoad = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
-    const timeout = window.setTimeout(unavailable, 12_000);
+    // GIS can register its API after the network response and load event.
+    // Poll only during this explicit optional load, with a fixed timeout.
+    let settled=false;
+    const ready=()=>{
+      if(settled||typeof window.google?.accounts?.oauth2?.initTokenClient!=='function')return false;
+      settled=true;window.clearTimeout(timeout);window.clearInterval(poll);resolve();return true;
+    };
+    const timeout = window.setTimeout(unavailable, 30_000);
+    const poll=window.setInterval(ready,250);
     function unavailable() {
-      window.clearTimeout(timeout);
+      if(settled||ready())return;
+      settled=true;window.clearTimeout(timeout);window.clearInterval(poll);
       script.remove();
       reject(new Error('Google Identity Services is unavailable.'));
     }
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
-    script.addEventListener('load', () => {
-      window.clearTimeout(timeout);
-      if (window.google?.accounts?.oauth2) resolve();
-      else unavailable();
-    }, { once: true });
+    script.addEventListener('load', ready, { once: true });
     script.addEventListener('error', unavailable, { once: true });
     document.head.append(script);
   }).catch(error => {
@@ -33,9 +38,16 @@ export function loadGoogleIdentity(): Promise<void> {
   return identityLoad;
 }
 
-const requestSignal = (signal?: AbortSignal) => signal
-  ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-  : AbortSignal.timeout(20_000);
+const requestSignal = (signal?: AbortSignal) => {
+  if(typeof AbortSignal.timeout==='function'&&(!signal||typeof AbortSignal.any==='function')){
+    return signal?AbortSignal.any([signal,AbortSignal.timeout(20_000)]):AbortSignal.timeout(20_000);
+  }
+  const controller=new AbortController();
+  if(signal?.aborted){controller.abort();return controller.signal;}
+  const timer=setTimeout(()=>controller.abort(),20_000);
+  signal?.addEventListener('abort',()=>{clearTimeout(timer);controller.abort();},{once:true});
+  return controller.signal;
+};
 
 export type DriveGrant = { token: string; expiresAt: number };
 export type DriveAuthFailure = 'denied' | 'popup' | 'scope' | 'invalid';

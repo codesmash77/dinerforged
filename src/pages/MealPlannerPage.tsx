@@ -1,3 +1,4 @@
+import { readView,writeView,validDay } from '../utils/kitchenViewSession';
 import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
 import React, { useRef, useState, useEffect } from 'react';
 import { Plus, Trash2, Dices, Recycle, ChevronLeft, ChevronRight, Sunrise, Sun, Moon, ShoppingBasket } from 'lucide-react';
@@ -23,7 +24,11 @@ export const MealPlannerPage: React.FC = () => {
   const [isRouletteOpen, setIsRouletteOpen] = useState(false);
   const [pantrySuggestion, setPantrySuggestion] = useState<Recipe | null>(null);
   const weekRef = useRef<HTMLDivElement>(null);
-  const [visibleDay, setVisibleDay] = useState(0);
+  const [visibleDay, setVisibleDay] = useState(()=>readView('planner-day',0,validDay));
+  useEffect(()=>{
+    const rail=weekRef.current,card=rail?.children.item(visibleDay) as HTMLElement|null;
+    if(rail&&card&&rail.scrollWidth>rail.clientWidth)rail.scrollLeft+=card.getBoundingClientRect().left-rail.getBoundingClientRect().left;
+  },[]);
   useEffect(()=>{
     const rail=weekRef.current;if(!rail)return;
     const wheel=(event:WheelEvent)=>{
@@ -51,7 +56,7 @@ export const MealPlannerPage: React.FC = () => {
     const left = rail.getBoundingClientRect().left;
     const cards = Array.from(rail.children);
     const nearest = cards.reduce((best, card, index) => Math.abs(card.getBoundingClientRect().left - left) < Math.abs(cards[best].getBoundingClientRect().left - left) ? index : best, 0);
-    setVisibleDay(nearest);
+    setVisibleDay(nearest);writeView('planner-day',nearest);
   };
   const hasOpenSlot = DAYS.some(day => MEALS.some(meal => !weeklyPlan[day]?.[meal]));
   const hasMeals = DAYS.some(day => MEALS.some(meal => Boolean(weeklyPlan[day]?.[meal])));

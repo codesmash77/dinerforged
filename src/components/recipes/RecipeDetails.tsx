@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Play, X, Clock3, ShoppingBasket, ChevronDown } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
+import { readView,writeView,validServings } from '../../utils/kitchenViewSession';
 import { missingRecipeGroceries } from '../../utils/recipeShopping.ts';
 import type { Recipe } from '../../types';
 import { smartScaleIngredients } from '../../utils/smartScaler';
@@ -14,14 +15,14 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
   const recipeDialog = useRef<HTMLDialogElement>(null);
   const recipeTitleId = useId();
   const [cooking, setCooking] = useState(false);
-  const [currentServings, setCurrentServings] = useState(() => recipe.baseServings || 4);
+  const [currentServings, setCurrentServings] = useState(() => readView('servings:'+recipe.id,recipe.baseServings || 4,validServings));
   const [available,setAvailable]=useState<Set<string>>(()=>new Set());
   const [shoppingStatus,setShoppingStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const writing=useRef(false);
   const scaledIngredients = smartScaleIngredients(recipe.ingredients || [], recipe.baseServings, currentServings);
   const availableCount=scaledIngredients.filter(ing=>available.has(ing.id)).length;
-  const changeServings=(count:number)=>{setCurrentServings(count);setAvailable(new Set());setShoppingStatus('');};
+  const changeServings=(count:number)=>{setCurrentServings(count);writeView('servings:'+recipe.id,count);setAvailable(new Set());setShoppingStatus('');};
   const addMissing=async()=>{
     if(writing.current||!canEditKitchen())return;
     const state=useAppStore.getState();

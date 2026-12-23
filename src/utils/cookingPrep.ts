@@ -28,3 +28,10 @@ export function saveCookingPrep(storage:Pick<Storage,'getItem'|'setItem'>,key:st
   storage.setItem(STORAGE,JSON.stringify(entries.slice(-MAX_SESSIONS)));return true;
  }catch{return false;}
 }
+const STEP_STORAGE='dinerforged-cooking-step-v1';
+export function readCookingStep(key:string,count:number,storage?:Pick<Storage,'getItem'>):number{
+ try{const raw=(storage??sessionStorage).getItem(STEP_STORAGE);if(!raw||raw.length>12000)return 0;const data=JSON.parse(raw);if(!Array.isArray(data))return 0;const entry=data.find(v=>Array.isArray(v)&&v[0]===key);return Number.isInteger(entry?.[1])&&entry[1]>=0&&entry[1]<count?entry[1]:0;}catch{return 0;}
+}
+export function saveCookingStep(key:string,step:number,storage?:Pick<Storage,'getItem'|'setItem'>){
+ try{const target=storage??sessionStorage;let entries:unknown[]=JSON.parse(target.getItem(STEP_STORAGE)||'[]');if(!Array.isArray(entries))entries=[];entries=entries.filter(v=>Array.isArray(v)&&v[0]!==key&&typeof v[0]==='string'&&Number.isInteger(v[1])).slice(-11);entries.push([key,step]);target.setItem(STEP_STORAGE,JSON.stringify(entries));}catch{/* tab memory fallback */}
+}

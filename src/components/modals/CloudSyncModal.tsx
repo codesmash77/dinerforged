@@ -237,7 +237,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
           <div className="mt-5 space-y-4">
             <section aria-labelledby={titleId + '-file'} className="space-y-2 rounded-lg border border-slate-300 dark:border-slate-700 p-3">
               <h3 id={titleId + '-file'} className="text-sm font-semibold">Backup file on this device</h3>
-              <p className="text-xs">Save recipes, favourites, the weekly plan, manual groceries, grocery checks, techniques and utensils as a JSON file. Restore it on another device without signing in. The file is not encrypted; keep it private. Appearance and active timers are not included.</p>
+              <p className="text-xs">Save recipes, favourites, the weekly plan, manual groceries, grocery checks, pantry inventory, techniques and utensils as a JSON file. Restore it on another device without signing in. The file is not encrypted; keep it private. Appearance and active timers are not included.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={isLoading} onClick={downloadFile} className="inline-flex gap-2 items-center rounded-lg border border-slate-400 px-3 py-2.5 text-xs font-semibold"><Download className="h-4 w-4" aria-hidden="true" />Download backup</button>
                 <button type="button" disabled={isLoading} onClick={() => fileInput.current?.click()} className="inline-flex gap-2 items-center rounded-lg border border-slate-400 px-3 py-2.5 text-xs font-semibold"><Upload className="h-4 w-4" aria-hidden="true" />Restore backup file</button>
