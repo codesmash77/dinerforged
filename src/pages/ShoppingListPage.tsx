@@ -11,7 +11,7 @@ import { createPantryCoverage } from '../utils/pantryCoverage';
 import { combineShoppingItems, shoppingListText, type CustomShoppingItem } from '../utils/shoppingList';
 
 export const ShoppingListPage: React.FC = () => {
-  const { weeklyPlan, checkedShoppingItems, toggleShoppingItem, clearCheckedShoppingItems, customShoppingItems: customItems, addCustomShoppingItem, removeCustomShoppingItem } = useAppStore();
+  const { weeklyPlan, checkedShoppingItems: liveChecks, toggleShoppingItem, clearCheckedShoppingItems, customShoppingItems: liveItems, addCustomShoppingItem, removeCustomShoppingItem } = useAppStore();
   const pantry=useAppStore(s=>s.pantryItems);
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const copyReset = useRef<number>();
@@ -19,6 +19,19 @@ export const ShoppingListPage: React.FC = () => {
   const aisleRefs = useRef(new Map<string, HTMLDivElement>());
   useEffect(() => () => window.clearTimeout(copyReset.current), []);
 
+  const [holding,setHolding]=useState<{checks:Record<string,boolean>;items:CustomShoppingItem[];failed:boolean}|null>(null);
+  const writeInProgress=useRef(false);
+  const checkedShoppingItems=holding?.checks??liveChecks;
+  const customItems=holding?.items??liveItems;
+  const guardedEdit=async(action:()=>void)=>{
+    if(writeInProgress.current||holding)return false;
+    const before={checks:liveChecks,items:liveItems,failed:false};
+    if(!canEditKitchen()){setHolding({...before,failed:true});return false;}
+    writeInProgress.current=true;setHolding(before);
+    try{action();const saved=await flushKitchen();if(!saved){setHolding({...before,failed:true});return false;}setHolding(null);return true;}
+    catch{setHolding({...before,failed:true});return false;}
+    finally{writeInProgress.current=false;}
+  };
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('Pantry & Household');
   const [newItemAmount, setNewItemAmount] = useState('1');
@@ -26,7 +39,7 @@ export const ShoppingListPage: React.FC = () => {
 
   const handleAddCustomItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditKitchen()||!newItemName.trim() || customItems.length >= 2000) return;
+    if (holding||!newItemName.trim() || customItems.length >= 2000) return;
 
     const newItem: CustomShoppingItem = {
       id: `custom-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
@@ -36,12 +49,12 @@ export const ShoppingListPage: React.FC = () => {
       unit: newItemUnit.trim() || '',
     };
 
-    addCustomShoppingItem(newItem);
-    if(await flushKitchen()){setNewItemName('');quickName.current?.focus({preventScroll:true});}
+    const submitted=newItemName;
+    if(await guardedEdit(()=>addCustomShoppingItem(newItem))){setNewItemName(value=>value===submitted?'':value);quickName.current?.focus({preventScroll:true});}
   };
 
   const handleRemoveCustomItem = (id: string) => {
-    removeCustomShoppingItem(id);
+    void guardedEdit(()=>removeCustomShoppingItem(id));
   };
 
   // Safely extract all recipes assigned across the weekly plan
@@ -105,7 +118,7 @@ export const ShoppingListPage: React.FC = () => {
             <>
               <button
                 onClick={handleCopyTextList}
-                disabled={copyState === 'copying'}
+                disabled={copyState === 'copying'||!!holding}
                 className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
               >
                 {copyState === 'copied' ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
@@ -113,7 +126,7 @@ export const ShoppingListPage: React.FC = () => {
               </button>
 
               <button
-                onClick={handlePrint}
+                onClick={handlePrint} disabled={!!holding}
                 className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-culinary-500 dark:text-slate-950 dark:hover:bg-culinary-400 transition-colors"
               >
                 <Printer className="h-4 w-4" /> Print List
@@ -123,7 +136,7 @@ export const ShoppingListPage: React.FC = () => {
 
           {checkedCount > 0 && (
             <button
-              onClick={clearCheckedShoppingItems}
+              onClick={()=>void guardedEdit(clearCheckedShoppingItems)} disabled={!!holding}
               className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
             >
               <Trash2 className="h-4 w-4 text-red-400" /> Reset Checks
@@ -131,6 +144,8 @@ export const ShoppingListPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {holding&&<p role={holding.failed?'alert':'status'} className="mb-4 text-sm print:hidden">{holding.failed?'This grocery change was not confirmed saved. Your last confirmed list is shown; reload after preserving other open work.':'Saving your grocery list…'}</p>}
 
       {copyState === 'failed' && <p role="status" className="mb-4 text-sm text-slate-700 dark:text-slate-300 print:hidden">Could not copy the list. Check your browser’s clipboard permission or use Print List.</p>}
 
@@ -146,7 +161,7 @@ export const ShoppingListPage: React.FC = () => {
         <div className="df-basket-compose">
           <input ref={quickName} type="text" required aria-label="Item name" maxLength={160} value={newItemName}
             onChange={(e)=>setNewItemName(e.target.value)} placeholder="Add milk, eggs, coffee…" className="df-work-input"/>
-          <button type="submit" className="df-work-primary" disabled={!newItemName.trim() || customItems.length>=2000}>
+          <button type="submit" className="df-work-primary" disabled={!!holding||!newItemName.trim() || customItems.length>=2000}>
             <Plus className="h-4 w-4" aria-hidden="true"/> Add Item
           </button>
         </div>
@@ -208,7 +223,9 @@ export const ShoppingListPage: React.FC = () => {
                     >
                       <button
                         type="button"
-                        onClick={() => toggleShoppingItem(item.id)}
+                        onClick={() => void guardedEdit(()=>toggleShoppingItem(item.id))}
+                        disabled={!!holding}
+                        aria-busy={!!holding&&!holding.failed}
                         aria-pressed={isChecked}
                         className="flex min-h-11 min-w-0 grow items-center gap-3 rounded-lg text-left print:min-h-0"
                       >
@@ -226,7 +243,7 @@ export const ShoppingListPage: React.FC = () => {
 
                         {isCustom && (
                           <button
-                            type="button" onClick={() => handleRemoveCustomItem(item.id)}
+                            type="button" onClick={() => handleRemoveCustomItem(item.id)} disabled={!!holding}
                             aria-label={`Delete ${item.name}`}
                             title="Delete custom item"
                             className="text-slate-400 hover:text-red-400 transition-colors print:hidden min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
