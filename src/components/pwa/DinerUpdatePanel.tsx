@@ -3,11 +3,12 @@ import { useAppStore } from '../../store/useAppStore';
 import { useTimerStore } from '../../store/useTimerStore';
 import { askWorker, activeKitchenBuild } from '../../utils/pwaRegister';
 import { canForceKitchen, reserveKitchenGeneration, cancelKitchenGeneration, flushKitchen, kitchenDirtyConflict, kitchenBackupRequested } from '../../utils/kitchenWriteGuard';
+import { beginNaturalHandoff, handoffRetryAllowed } from '../../utils/naturalHandoff';
 import './diner-update.css';
 
 const BUILD=__DINER_BUILD__, buildPattern=/^[a-f0-9]{16}$/;
 const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
-type Candidate={worker:ServiceWorker,build:string};
+type Candidate={worker:ServiceWorker,build:string,preferNatural:boolean,forceAllowed:boolean};
 const autoRoutes=new Set(['/','/favorites','/help','/legal']);
 const AUTO_IDLE_MS=20000,AUTO_CHECK_MS=30000, AUTO_SCROLL='diner-auto-scroll-v1';
 function reloadBlocker(automatic=false):string|null{
@@ -42,9 +43,9 @@ export function DinerUpdatePanel(){
    const reply=await askWorker(worker,{type:'dinerforged-update-preflight',activeBuild:BUILD},18000);
    if(worker!==reg.waiting)return;
    if(reply?.build!==target){setStatus('A verified update is waiting. Save drafts, finish timers and close all DinerForged windows once to activate.');return;}
-   if(!reply.canInstall){setStatus(reason(reply.reason));return;}
+   if(!reply.canInstall){if(reply.reason==='capacity'){candidate.current={worker,build:target,preferNatural:true,forceAllowed:false};setStatus('Retained versions reached the safe limit. The idle kitchen will try a browser-managed update. Active work in other windows is protected.');return;}setStatus(reason(reply.reason));return;}
    if(!canForceKitchen()){setStatus('This browser cannot coordinate shared kitchen writes for Force update. Use normal close-and-reopen activation.');return;}
-   candidate.current={worker,build:target};setForceReady(true);setStatus('Verified update ready. Force update only this window, or use normal installation. Other windows keep their timers and current views.');
+   candidate.current={worker,build:target,preferNatural:reply.otherWindows===0,forceAllowed:true};setForceReady(true);setStatus('Verified update ready. Force update only this window, or use normal installation. Other windows keep their timers and current views.');
  }
  async function prove(target:string){
   const registration=await navigator.serviceWorker.getRegistration('/');
@@ -93,8 +94,8 @@ export function DinerUpdatePanel(){
   }
   const wake=()=>{void tick();};
   const first=window.setTimeout(wake,AUTO_IDLE_MS+500),interval=window.setInterval(wake,AUTO_CHECK_MS);
-  window.addEventListener('focus',wake);window.addEventListener('online',wake);document.addEventListener('visibilitychange',wake);
-  return()=>{disposed=true;clearTimeout(first);clearInterval(interval);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);document.removeEventListener('visibilitychange',wake);for(const type of ['pointerdown','keydown','input','touchstart','wheel','scroll'])window.removeEventListener(type,activity,true);};
+  window.addEventListener('focus',wake);window.addEventListener('pageshow',wake);window.addEventListener('online',wake);document.addEventListener('visibilitychange',wake);
+  return()=>{disposed=true;clearTimeout(first);clearInterval(interval);window.removeEventListener('focus',wake);window.removeEventListener('pageshow',wake);window.removeEventListener('online',wake);document.removeEventListener('visibilitychange',wake);for(const type of ['pointerdown','keydown','input','touchstart','wheel','scroll'])window.removeEventListener(type,activity,true);};
  },[supported]);
  async function check(){
   if(!start())return;setLatest(null);setForceReady(false);candidate.current=null;setStatus('Checking…');
@@ -135,6 +136,14 @@ export function DinerUpdatePanel(){
    if(!await flushKitchen()){setStatus('This tab has an unsaved or conflicting kitchen. Download a backup before reloading.');return;}
    const r=await navigator.serviceWorker.getRegistration('/'),next=candidate.current;
    if(!next||r?.waiting!==next.worker){setStatus('The waiting release changed. Check for updates again.');return;}
+   if(automatic&&next.preferNatural){
+    if(!handoffRetryAllowed(next.build)){setStatus('Browser-managed update will retry after a short pause.');return;}
+    setStatus('Verifying a browser-managed update. Saved kitchen data will remain on this device.');
+    let natural:'started'|'deferred'|'unsupported';try{natural=await beginNaturalHandoff(BUILD,next.build,next.worker,()=>!automaticBlocker(),flushKitchen);}catch{natural='deferred';}
+    if(natural==='started'||natural==='deferred'){if(natural==='deferred')setStatus('Browser-managed update deferred; your current kitchen remains open.');return;}
+    if(!next.forceAllowed){setStatus('This waiting release cannot safely retire older packages automatically. The kitchen remains unchanged.');return;}
+   }
+   if(!next.forceAllowed){setStatus('This update requires a browser-managed safe handoff.');return;}
    const reply=await askWorker(next.worker,{type:'dinerforged-update-preflight',activeBuild:BUILD},18000);
    if(reply?.build!==next.build||!reply.canInstall){setStatus(reason(reply?.reason));return;}
    const finalBlock=automatic?automaticBlocker():reloadBlocker();if(finalBlock){setStatus(finalBlock);return;}

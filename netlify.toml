@@ -34,3 +34,8 @@
   [headers.values]
     Cache-Control = "no-store"
     Content-Type = "application/json; charset=utf-8"
+
+[[headers]]
+  for = "/update-handoff/v1/*"
+  [headers.values]
+    Cache-Control = "no-store"

@@ -9,7 +9,7 @@ const anchor='<meta charset="UTF-8" />\n';
 const html='<!DOCTYPE html>\n<html lang="en"><head>\n'+anchor+'<title>DinerForged</title></head><body>Trusted build</body></html>';
 const expected='sha256-'+createHash('sha256').update(html).digest('base64');
 const worker=readFileSync(new URL('../scripts/cohort-worker.js',import.meta.url),'utf8')
- .replace('__DINER_SHELL__','["/index.html"]').replace('__DINER_INTEGRITY__',JSON.stringify({'/index.html':expected})).replace('__DINER_NETLIFY_NOTE__',JSON.stringify(DINER_NETLIFY_NOTE))+'\nexports.verifiedPage=verifiedPage;';
+ .replace('__DINER_BRIDGE_ID__','"0000000000000000"').replace('__DINER_SHELL__','["/index.html"]').replace('__DINER_INTEGRITY__',JSON.stringify({'/index.html':expected})).replace('__DINER_NETLIFY_NOTE__',JSON.stringify(DINER_NETLIFY_NOTE))+'\nexports.verifiedPage=verifiedPage;';
 async function verify(body){
  const exports={};
  const FixtureRequest=class extends Request{constructor(path,options){super(new URL(path,'https://fixture.invalid'),options)}};
