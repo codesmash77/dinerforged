@@ -4,6 +4,7 @@ import './recipe-archive.css';
 import { Bookmark, Clock, Flame, Edit, Trash2, ChefHat } from 'lucide-react';
 import { Recipe } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
 
 interface RecipeCardProps {
   recipe: Recipe;
@@ -15,6 +16,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
   const titleId = React.useId();
   const { savedRecipeIds, toggleSaveRecipe, deleteCustomRecipe } = useAppStore();
   const isBookmarked = savedRecipeIds.includes(recipe.id);
+  const [pendingBookmark,setPendingBookmark]=React.useState<boolean|null>(null);
+  const [failedBookmark,setFailedBookmark]=React.useState<boolean|null>(null);
+  const displayedBookmark=pendingBookmark??failedBookmark??isBookmarked;
 
   // Resolve cover image from imageUrl string fallback
   const coverImage = recipeCover(recipe.imageUrl);
@@ -31,9 +35,17 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
     if (onEdit) onEdit(recipe);
   };
 
-  const handleBookmark = (e: React.MouseEvent) => {
+  const handleBookmark = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if(pendingBookmark!==null || !canEditKitchen()) return;
+    const before=displayedBookmark;
+    setPendingBookmark(before);
+    setFailedBookmark(null);
     toggleSaveRecipe(recipe.id);
+    try {
+      if(!await flushKitchen())setFailedBookmark(before);
+    }catch{setFailedBookmark(before);}
+    finally{setPendingBookmark(null);}
   };
 
   return (
@@ -92,10 +104,13 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           <button
             onClick={handleBookmark}
             aria-label="Bookmark Recipe"
-            aria-pressed={isBookmarked}
-            className="rounded-full bg-slate-900/70 p-2 text-white hover:bg-slate-900 backdrop-blur-md transition-colors"
+            aria-pressed={displayedBookmark}
+            aria-busy={pendingBookmark!==null}
+            disabled={pendingBookmark!==null}
+            title={pendingBookmark!==null?'Saving bookmark…':failedBookmark!==null?'Bookmark could not be saved':undefined}
+            className="rounded-full bg-slate-900/70 p-2 text-white hover:bg-slate-900 backdrop-blur-md transition-colors disabled:cursor-wait disabled:opacity-60"
           >
-            <Bookmark className={`h-4 w-4 ${isBookmarked ? 'fill-amber-400 text-amber-400' : ''}`} />
+            <Bookmark className={`h-4 w-4 ${displayedBookmark ? 'fill-amber-400 text-amber-400' : ''}`} />
           </button>
         </div>
 
@@ -118,6 +133,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
         <div className="df-recipe-count">
           <span>{recipe.ingredients?.length || 0} items</span>
         </div>
+        {failedBookmark!==null && <p role="alert" className="absolute bottom-1 left-2 right-2 z-20 rounded bg-slate-950/90 p-2 text-xs text-white">Bookmark not saved. Resolve the kitchen storage notice before refreshing.</p>}
+        {pendingBookmark!==null && <span role="status" className="sr-only">Saving bookmark</span>}
       </div>
     </div>
   );

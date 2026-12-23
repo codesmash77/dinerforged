@@ -4,7 +4,7 @@
  */
 const BUILD=__DINER_BUILD__, EPOCH='dinerforged-write-generation-v1', KEY='dinerforged-v2-storage';
 const valid=/^[a-f0-9]{16}$/;
-let lastRaw:string|null|undefined, pending=Promise.resolve(), queued=0, conflict='', backupRequested=false, dirtyConflict=false;
+let lastRaw:string|null|undefined, pending=Promise.resolve(), queued=0, conflict='', backupRequested=false, dirtyConflict=false, restoring=false;
 const events=new Set<()=>void>();
 function report(message:string,dirty=false){dirtyConflict ||= dirty;if(conflict===message)return;conflict=message;backupRequested=false;events.forEach(fn=>fn());}
 type Epoch={phase:'active'|'pending',build:string,previous?:string};
@@ -24,7 +24,7 @@ async function lock<T>(fn:()=>T|Promise<T>):Promise<T>{
 function checkGeneration(){try{const current=epoch(),raw=localStorage.getItem(EPOCH);return !raw||Boolean(current?.phase==='active'&&current.build===BUILD);}catch{return false;}}
 export const canForceKitchen=()=>Boolean(navigator.locks&&(()=>{try{return localStorage.getItem(KEY)!==undefined}catch{return false}})());
 export function canEditKitchen(){
-  if(conflict)return false;
+  if(conflict||restoring)return false;
   if(!checkGeneration()){report(GENERATION_NOTICE);return false;}
   try{if(!queued&&lastRaw!==undefined&&localStorage.getItem(KEY)!==lastRaw){report('Another DinerForged tab saved a newer kitchen. Your saved data is protected; reload this tab after saving any open draft.');return false;}}catch{report('Kitchen storage is not available. Your saved data cannot be updated safely.');return false}
   return true;
@@ -49,6 +49,48 @@ export const kitchenStorage={
  removeItem(name:string){return enqueue(name,null);},
 };
 export const flushKitchen=async()=>{await pending;return !conflict&&checkGeneration();};
+/** A restore must report actual persisted success. Normal UI writes use the
+ * background queue and banner; confirmed replacement must fail explicitly.
+ * Do not read through kitchenStorage.getItem before comparing its baseline. */
+export async function restoreKitchenSnapshot(value:string, hydrate:()=>Promise<void>):Promise<void>{
+  const cannotRestore=()=>new Error('Local storage has a newer or unavailable kitchen. No backup was restored. Reload after preserving open work.');
+  if(!canEditKitchen()||!await flushKitchen())throw cannotRestore();
+  await lock(async()=>{
+    if(restoring||conflict||queued||!checkGeneration())throw cannotRestore();
+    let previous:string|null;
+    try{previous=localStorage.getItem(KEY);}catch{throw new Error('Local storage is unavailable. No workspace data was changed.');}
+    if(lastRaw===undefined||previous!==lastRaw){report('Another DinerForged tab saved a newer kitchen. Your saved data is protected; reload this tab after saving any open draft.');throw cannotRestore();}
+    restoring=true;
+    let committed=false;
+    try{
+      try{localStorage.setItem(KEY,value);}catch{throw new Error('Local storage could not save this backup. No workspace data was changed.');}
+      committed=true;
+      if(localStorage.getItem(KEY)!==value)throw new Error('Local storage did not confirm the restored backup.');
+      lastRaw=value;
+      await hydrate();
+      if(localStorage.getItem(KEY)!==value||!checkGeneration())throw new Error('The restored kitchen changed before verification. Reload to inspect the current saved kitchen.');
+    }catch(error){
+      // A failed hydrate may only roll back our own exact write, never a
+      // different tab's later snapshot or an updated generation.
+      if(committed){
+        try{
+          if(!conflict&&checkGeneration()&&localStorage.getItem(KEY)===value){
+            if(previous===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,previous);
+            lastRaw=previous;
+            // The old snapshot remains persisted; if hydration had changed the
+            // open view, a reload restores it without a second blind write.
+            throw new Error('Could not reload the backup. The original saved kitchen was restored; reload this tab.');
+          }
+        }catch(rollbackError){
+          if(rollbackError instanceof Error&&rollbackError.message.startsWith('Could not reload the backup.'))throw rollbackError;
+        }
+        throw new Error('Could not verify or roll back the restored kitchen safely. Reload to inspect the current saved kitchen.');
+      }
+      throw error;
+    }finally{restoring=false;}
+  });
+}
+
 export const kitchenConflict=()=>conflict;
 export const subscribeKitchenConflict=(fn:()=>void)=>{events.add(fn);return ()=>{events.delete(fn);}};
 export const kitchenBackupRequested=()=>backupRequested;

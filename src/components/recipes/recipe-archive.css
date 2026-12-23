@@ -218,3 +218,9 @@
   @keyframes df-archive-ink-drift{from{transform:scale(1.01) rotate(-1.8deg);opacity:.65;}to{transform:scale(1.09) rotate(1.8deg);opacity:.9;}}
   @keyframes df-archive-sigil-orbit{from{transform:translateY(-50%) rotate(-14deg);}to{transform:translateY(-50%) rotate(346deg);}}
 }
+
+/* Cooking intentionally remains a dark, low-glare workspace even in the
+   light library. Do not inherit the library's dark maroon accent text. */
+#root .df-cooking-mode{background:#12100f;color:#fff3de}
+#root .df-cooking-mode :is(.text-culinary-300,.text-culinary-400,.text-culinary-500,.text-culinary-600){color:#ffae82}
+#root .df-cooking-mode :is(.text-slate-300,.text-slate-400,.text-slate-500){color:#c8b9aa}

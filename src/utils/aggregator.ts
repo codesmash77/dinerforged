@@ -1,4 +1,4 @@
-import { Recipe, IngredientCategory } from '../types';
+import type { Recipe, IngredientCategory } from '../types';
 
 export interface AggregatedShoppingItem {
   name: string;
@@ -8,7 +8,7 @@ export interface AggregatedShoppingItem {
 }
 
 export function aggregateRecipeIngredients(recipes: Recipe[]): Record<string, AggregatedShoppingItem[]> {
-  const map: Record<string, AggregatedShoppingItem> = {};
+  const map = new Map<string, AggregatedShoppingItem>();
 
   // Safeguard against non-array or null input
   if (!Array.isArray(recipes)) {
@@ -20,23 +20,27 @@ export function aggregateRecipeIngredients(recipes: Recipe[]): Record<string, Ag
     if (!recipe || !Array.isArray(recipe.ingredients)) return;
 
     recipe.ingredients.forEach((ing) => {
-      if (!ing || !ing.name) return;
+      if (!ing || typeof ing.name !== 'string' || !ing.name.trim()) return;
 
       const name = ing.name.toLowerCase().trim();
-      const unit = (ing.unit || 'unit').toLowerCase().trim();
-      const key = `${name}_${unit}`;
+      const displayUnit=typeof ing.unit==='string' && ing.unit.trim()?ing.unit.trim():'unit';
+      const unit=displayUnit.toLowerCase();
+      const key=JSON.stringify([name,unit]);
       
-      const numericAmount = typeof ing.amount === 'number' ? ing.amount : parseFloat(ing.amount as string) || 0;
+      const numericAmount=typeof ing.amount==='number'?ing.amount:typeof ing.amount==='string'&&ing.amount.trim()?Number(ing.amount):NaN;
+      if(!Number.isFinite(numericAmount)||numericAmount<0)return;
 
-      if (map[key]) {
-        map[key].amount += numericAmount;
+      const existing=map.get(key);
+      if (existing) {
+        const sum=existing.amount+numericAmount;
+        if(Number.isFinite(sum))existing.amount=sum;
       } else {
-        map[key] = {
+        map.set(key,{
           name: ing.name,
           amount: numericAmount,
-          unit: ing.unit || 'unit',
-          category: ing.category || 'Other',
-        };
+          unit: displayUnit,
+          category: typeof ing.category==='string'?ing.category:'Other',
+        });
       }
     });
   });
@@ -63,9 +67,10 @@ export function aggregateRecipeIngredients(recipes: Recipe[]): Record<string, Ag
     'Other': [],
   };
 
-  Object.values(map).forEach((item) => {
-    const cat = item.category in categories ? item.category : 'Other';
-    categories[cat].push(item);
+  map.forEach((item) => {
+    const cat = Object.hasOwn(categories,item.category) ? item.category : 'Other';
+    // Drop floating-point addition noise while preserving 12 significant digits.
+    categories[cat].push({...item,amount:Number(item.amount.toPrecision(12))});
   });
 
   return categories;

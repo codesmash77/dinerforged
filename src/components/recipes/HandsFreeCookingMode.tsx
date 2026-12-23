@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useId, useLayoutEffect } from 'react';
 import { X, ChevronLeft, ChevronRight, Mic, Play, Pause, RotateCcw, Volume2, AlertCircle } from 'lucide-react';
-import { Recipe } from '../../types';
+import { Recipe, Ingredient } from '../../types';
 import { useRecipeVoice } from '../../hooks/useRecipeVoice';
 import { beginCookingTimer, cookingSeconds, readCookingTimer, saveCookingTimer, toggleCookingTimer } from '../../utils/cookingTimer';
 
@@ -24,10 +24,12 @@ function recognitionConstructor() {
 
 interface HandsFreeCookingModeProps {
   recipe: Recipe;
+  servings: number;
+  ingredients: Ingredient[];
   onClose: () => void;
 }
 
-export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ recipe, onClose }) => {
+export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ recipe, servings, ingredients, onClose }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingId = useId();
   useLayoutEffect(() => {
@@ -56,7 +58,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
   const supportsNarration = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
   const instructionsList = (recipe.instructions || []).map((step) =>
     typeof step === 'string' ? step : step.text
-  );
+  ).filter(text=>Boolean(text?.trim()));
   const instruction = instructionsList[currentStep];
 
   const abortRecognition = useCallback(() => {
@@ -197,13 +199,14 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
       ref={dialogRef}
       aria-labelledby={headingId}
       onCancel={(event) => { event.preventDefault(); dismissCooking(); }}
-      className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none flex-col overflow-y-auto bg-slate-950 p-4 text-white open:flex md:p-12"
+      className="df-cooking-mode fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none flex-col overflow-y-auto bg-slate-950 p-4 text-white open:flex md:p-12"
     >
       {/* Top Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
         <div className="min-w-0 flex-1 basis-36 break-words">
           <span className="text-xs font-semibold uppercase tracking-widest text-culinary-500">Hands-Free Cooking Mode</span>
           <h2 id={headingId} className="text-xl md:text-2xl font-bold">{recipe.title}</h2>
+          <p className="mt-1 text-sm text-slate-300">Cooking for {servings} {servings===1?'serving':'servings'}</p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:gap-3">
           {supportsRecognition && (voiceState === 'off' ? (
@@ -253,6 +256,14 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
         <p className="break-words text-2xl font-medium leading-relaxed tracking-wide text-slate-100 md:text-4xl">
           {instructionsList[currentStep]}
         </p>
+
+        <details className="mt-5 min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
+          <summary className="cursor-pointer py-1 text-sm font-semibold text-slate-100">Ingredients for {servings} {servings===1?'serving':'servings'}</summary>
+          {servings!==recipe.baseServings && <p className="mt-2 text-xs leading-relaxed text-slate-300">Ingredient amounts reflect your selected servings. Written step quantities and cooking times remain as originally specified; use your judgement and the scaled list.</p>}
+          <ul aria-label="Scaled cooking ingredients" className="mt-3 grid gap-2 sm:grid-cols-2">
+            {ingredients.map(ingredient=><li key={ingredient.id} className="flex min-w-0 justify-between gap-3 rounded-lg bg-slate-800/65 px-3 py-2 text-sm"><span className="min-w-0 break-words">{ingredient.name}</span><span className="shrink-0 font-semibold text-culinary-300">{ingredient.amount} {ingredient.unit}</span></li>)}
+          </ul>
+        </details>
 
         {/* Dynamic Timer Widget */}
         <div className="mt-7 flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">

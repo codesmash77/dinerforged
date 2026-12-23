@@ -1,12 +1,13 @@
 import { KitchenConflictBanner } from '../pwa/KitchenConflictBanner';
 import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Image as ImageIcon, Upload } from 'lucide-react';
 import { Recipe, Ingredient, InstructionStep, MeasurementUnit, IngredientCategory } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { RecipeNutritionBadge } from './RecipeNutritionBadge';
 import { RecipeDraftImport } from './RecipeDraftImport';
+import { validateManualRecipeDraft } from '../../utils/manualRecipeDraft';
 
 interface CustomRecipeModalProps {
   isOpen: boolean;
@@ -43,14 +44,22 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   const [ingredients, setIngredients] = useState<(Ingredient & { amount: number | '' })[]>([]);
   const [instructions, setInstructions] = useState<{ id: string; text: string }[]>([]);
   const [imageUrl, setImageUrl] = useState<string>('');
+  const [formError, setFormError] = useState('');
+  const titleId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const showError = (message: string) => {
+    setFormError(message);
+    requestAnimationFrame(() => formRef.current?.scrollTo({ top: 0, behavior: 'instant' }));
+  };
 
   useEffect(() => {
+    setFormError('');
     if (recipeToEdit) {
       setTitle(recipeToEdit.title || '');
       setCuisine(recipeToEdit.cuisine || '');
-      setPrepTime(recipeToEdit.prepTimeMinutes || 15);
-      setCookTime(recipeToEdit.cookTimeMinutes || 20);
-      setBaseServings(recipeToEdit.baseServings || 4);
+      setPrepTime(recipeToEdit.prepTimeMinutes ?? 15);
+      setCookTime(recipeToEdit.cookTimeMinutes ?? 20);
+      setBaseServings(recipeToEdit.baseServings ?? 4);
       setDifficulty(recipeToEdit.difficulty || 'Medium');
 
       setIngredients(
@@ -100,7 +109,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   const handleAddIngredient = () => {
     setIngredients([
       ...ingredients,
-      { id: Date.now().toString(), name: '', amount: '', unit: 'unit', category: 'Produce' },
+      { id: crypto.randomUUID(), name: '', amount: '', unit: 'unit', category: 'Produce' },
     ]);
   };
 
@@ -115,7 +124,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   };
 
   const handleAddInstruction = () => {
-    setInstructions([...instructions, { id: Date.now().toString(), text: '' }]);
+    setInstructions([...instructions, { id: crypto.randomUUID(), text: '' }]);
   };
 
   const handleRemoveInstruction = (id: string) => {
@@ -139,10 +148,16 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(file.type) || file.size < 1 || file.size > 2_200_000) {
+      showError('Choose a JPG, PNG, WebP, GIF or AVIF cover image no larger than 2.2 MB so it can be backed up.');
+      return;
+    }
     const reader = new FileReader();
-    reader.onloadend = () => {
-      if (reader.result) setImageUrl(reader.result as string);
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.length <= 3_000_000) { setImageUrl(reader.result); setFormError(''); }
+      else showError('The cover image is too large for a backup. Choose a smaller image.');
     };
+    reader.onerror = () => showError('The cover image could not be read. Try another image.');
     reader.readAsDataURL(file);
   };
 
@@ -156,27 +171,24 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditKitchen()||!title.trim()) return;
+    if (!canEditKitchen()) return;
+    const error = validateManualRecipeDraft({ title, cuisine, prepTime, cookTime, baseServings, ingredients, instructions, imageUrl });
+    if (error) { showError(error); return; }
+    setFormError('');
 
-    const formattedIngredients: Ingredient[] = ingredients
-      .filter((i) => i.name.trim() !== '')
-      .map((i) => ({
-        ...i,
-        amount: i.amount === '' ? 1 : Number(i.amount),
-      }));
+    const formattedIngredients: Ingredient[] = ingredients.map((i) => ({ ...i, name: i.name.trim(), amount: Number(i.amount) }));
 
     const formattedInstructions: InstructionStep[] = instructions
-      .filter((i) => i.text.trim() !== '')
       .map((i, idx) => ({
         id: i.id || `${Date.now()}-${idx}`,
         stepNumber: idx + 1,
-        text: i.text,
+        text: i.text.trim(),
       }));
 
     const recipeData: Recipe = {
-      id: recipeToEdit ? recipeToEdit.id : `custom-${Date.now()}`,
-      title,
-      cuisine,
+      id: recipeToEdit ? recipeToEdit.id : `custom-${crypto.randomUUID()}`,
+      title: title.trim(),
+      cuisine: cuisine.trim() || 'International',
       originStory: recipeToEdit?.originStory || 'Custom home creation',
       culturalContext: recipeToEdit?.culturalContext || 'Personal recipe collection',
       funFact: recipeToEdit?.funFact || 'Handcrafted in local Dinerforged workspace',
@@ -187,7 +199,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
       ingredients: formattedIngredients,
       instructions: formattedInstructions,
       imageUrl,
-      tags: recipeToEdit?.tags || ['Custom', cuisine],
+      tags: recipeToEdit?.tags || ['Custom', cuisine.trim() || 'International'],
       isCustom: true,
     };
 
@@ -203,10 +215,10 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   };
 
   return createPortal(
-    <div data-diner-update-blocker="recipe-editor" className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-diner-update-blocker="recipe-editor" className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 my-8">
         <div className="flex items-center justify-between border-b pb-4 dark:border-slate-800">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+          <h2 id={titleId} className="text-xl font-bold text-slate-900 dark:text-white">
             {recipeToEdit ? 'Edit / Inspect Recipe' : 'Create Custom Recipe'}
           </h2>
           <button type="button" aria-label="Close custom recipe" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
@@ -214,8 +226,9 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-6 max-h-[75vh] overflow-y-auto pr-2">
+        <form ref={formRef} noValidate onSubmit={handleSubmit} className="mt-4 space-y-6 max-h-[75vh] overflow-y-auto pr-2">
           <KitchenConflictBanner />
+          {formError && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100">{formError}</p>}
 
           {!recipeToEdit && <RecipeDraftImport units={MEASUREMENT_UNITS} categories={INGREDIENT_CATEGORIES} apply={draft => {
             setTitle(draft.title);
@@ -243,6 +256,8 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <input
                 type="text"
                 required
+                aria-label="Recipe Title"
+                maxLength={300}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Grandma's Garlic Bread"
@@ -253,6 +268,8 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Cuisine</label>
               <input
                 type="text"
+                aria-label="Cuisine"
+                maxLength={300}
                 value={cuisine}
                 onChange={(e) => setCuisine(e.target.value)}
                 placeholder="e.g. Italian, Fusion"
@@ -267,7 +284,8 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Prep (mins)</label>
               <input
                 type="number"
-                min="1"
+                min="0"
+                aria-label="Prep (mins)"
                 value={prepTime}
                 onChange={(e) => setPrepTime(Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -278,6 +296,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <input
                 type="number"
                 min="0"
+                aria-label="Cook (mins)"
                 value={cookTime}
                 onChange={(e) => setCookTime(Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -288,6 +307,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <input
                 type="number"
                 min="1"
+                aria-label="Base Servings"
                 value={baseServings}
                 onChange={(e) => setBaseServings(Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -328,7 +348,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <label className="flex-1 flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-culinary-500 cursor-pointer p-4 transition-colors">
                 <Upload className="h-5 w-5 text-slate-400 mb-1" />
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Click to upload recipe image</span>
-                <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={handleImageUpload} className="hidden" />
               </label>
             </div>
           </div>
@@ -346,39 +366,45 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               </button>
             </div>
             <div className="space-y-2">
-              {ingredients.map((ing) => (
-                <div key={ing.id} className="grid grid-cols-12 gap-2 items-center">
+              {ingredients.map((ing, index) => (
+                <div key={ing.id} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center">
                   <input
                     type="text"
+                    aria-label={`Ingredient ${index + 1} name`}
                     placeholder="Ingredient name"
+                    maxLength={300}
                     value={ing.name}
                     onChange={(e) => handleIngredientChange(ing.id, 'name', e.target.value)}
-                    className="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-2 sm:col-span-4 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   />
                   <input
                     type="number"
                     step="any"
+                    min="0"
+                    aria-label={`Ingredient ${index + 1} quantity`}
                     placeholder="Qty"
                     value={ing.amount === '' ? '' : ing.amount}
                     onChange={(e) => {
                       const val = e.target.value;
                       handleIngredientChange(ing.id, 'amount', val === '' ? '' : parseFloat(val));
                     }}
-                    className="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-1 sm:col-span-2 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   />
                   <select
+                    aria-label={`Ingredient ${index + 1} unit`}
                     value={ing.unit}
                     onChange={(e) => handleIngredientChange(ing.id, 'unit', e.target.value as MeasurementUnit)}
-                    className="col-span-2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-1 sm:col-span-2 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   >
                     {MEASUREMENT_UNITS.map((u) => (
                       <option key={u} value={u}>{u}</option>
                     ))}
                   </select>
                   <select
+                    aria-label={`Ingredient ${index + 1} category`}
                     value={ing.category}
                     onChange={(e) => handleIngredientChange(ing.id, 'category', e.target.value as IngredientCategory)}
-                    className="col-span-3 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-1 sm:col-span-3 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   >
                     {INGREDIENT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>{cat}</option>
@@ -387,7 +413,8 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemoveIngredient(ing.id)}
-                    className="col-span-1 text-red-400 hover:text-red-600 flex justify-center"
+                    aria-label={`Remove ingredient ${index + 1}`}
+                    className="col-span-1 min-h-11 min-w-0 text-red-400 hover:text-red-600 flex items-center justify-center"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -416,6 +443,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                   </span>
                   <textarea
                     rows={2}
+                    aria-label={`Preparation step ${idx + 1}`}
                     placeholder={`Step ${idx + 1} instructions...`}
                     value={step.text}
                     onChange={(e) => handleInstructionChange(step.id, e.target.value)}

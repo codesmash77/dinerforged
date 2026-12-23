@@ -12,7 +12,8 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
   const recipeTitleId = useId();
   const [cooking, setCooking] = useState(false);
   const [currentServings, setCurrentServings] = useState(() => recipe.baseServings || 4);
-  const scaledIngredients = smartScaleIngredients(recipe.ingredients, recipe.baseServings, currentServings);
+  const scaledIngredients = smartScaleIngredients(recipe.ingredients || [], recipe.baseServings, currentServings);
+  const hasSteps=(recipe.instructions || []).some(step => (typeof step === 'string' ? step : step.text)?.trim());
   useLayoutEffect(() => {
     const dialog = recipeDialog.current;
     if (!dialog) return;
@@ -85,16 +86,18 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
             </div>
 
             <div className="df-recipe-detail-footer mt-6 flex justify-end gap-3 border-t pt-4">
+              {!hasSteps && <p className="self-center text-sm">Add cooking instructions to start cooking mode.</p>}
               <button
                 onClick={() => setCooking(true)}
-                className="df-archive-add"
+                disabled={!hasSteps}
+                className="df-archive-add disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Play className="h-4 w-4" /> Start Cooking Mode
               </button>
             </div>
         </dialog>
 
-      {cooking && <HandsFreeCookingMode recipe={recipe} onClose={() => setCooking(false)} />}
+      {cooking && <HandsFreeCookingMode recipe={recipe} servings={currentServings} ingredients={scaledIngredients} onClose={() => setCooking(false)} />}
     </>
   );
 }

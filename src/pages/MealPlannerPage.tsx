@@ -36,6 +36,7 @@ export const MealPlannerPage: React.FC = () => {
     setVisibleDay(nearest);
   };
   const hasOpenSlot = DAYS.some(day => MEALS.some(meal => !weeklyPlan[day]?.[meal]));
+  const hasMeals = DAYS.some(day => MEALS.some(meal => Boolean(weeklyPlan[day]?.[meal])));
 
   const optimization = calculateInventoryReuseIndex(weeklyPlan);
 
@@ -77,8 +78,9 @@ export const MealPlannerPage: React.FC = () => {
             <Dices className="h-4 w-4" /> Pantry Roulette
           </button>
           <button
-            onClick={clearWeeklyPlan}
-            className="flex items-center gap-2 min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
+            disabled={!hasMeals}
+            onClick={() => {if(hasMeals && canEditKitchen() && window.confirm('Clear all planned meals? Your saved recipes and favorites will be kept.')) clearWeeklyPlan();}}
+            className="flex items-center gap-2 min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Trash2 className="h-4 w-4 text-red-400" /> Clear Plan
           </button>

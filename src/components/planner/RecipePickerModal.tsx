@@ -1,10 +1,11 @@
 import { fallbackRecipeCover, recipeCover } from '../../utils/recipeCover';
-import React, { useState } from 'react';
+import React, { useState, useRef, useId, useLayoutEffect } from 'react';
 import { X, Search, Utensils, Plus } from 'lucide-react';
 import { Recipe } from '../../types';
 import { recipes as seedRecipes } from '../../data/recipes';
 import { availableRecipes } from '../../utils/mealPlannerState';
 import { useAppStore } from '../../store/useAppStore';
+import { wrapDialogTab } from '../../utils/dialogFocus';
 
 interface RecipePickerModalProps {
   isOpen: boolean;
@@ -25,6 +26,17 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
   const deletedIds = useAppStore((state) => state.deletedRecipeIds);
   const [search, setSearch] = useState('');
 
+  const dialogRef=useRef<HTMLDialogElement>(null);
+  const titleId=useId();
+  useLayoutEffect(()=>{
+    if(!isOpen)return;
+    const dialog=dialogRef.current;
+    if(!dialog)return;
+    if(!dialog.open)dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-planner-close]')?.focus();
+    return()=>{if(dialog.open)dialog.close();};
+  },[isOpen]);
+  const dismiss=()=>{dialogRef.current?.close();onClose();};
   if (!isOpen) return null;
 
   const allRecipes = availableRecipes(customRecipes, seedRecipes, deletedIds);
@@ -35,20 +47,19 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 my-8">
+    <dialog ref={dialogRef} aria-labelledby={titleId} onKeyDown={wrapDialogTab} onCancel={event=>{event.preventDefault();dismiss();}} className="df-planner-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-white">
         <div className="flex items-center justify-between border-b pb-4 dark:border-slate-800">
           <div>
             <span className="text-xs font-semibold uppercase text-culinary-500">
               Assign to {dayLabel.toUpperCase()} • {mealTypeLabel.toUpperCase()}
             </span>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            <h2 id={titleId} className="text-xl font-bold text-slate-900 dark:text-white">
               Select Recipe
             </h2>
           </div>
           <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            type="button" aria-label="Close recipe picker" data-planner-close onClick={dismiss}
+            className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
           </button>
@@ -61,19 +72,20 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search recipes or cuisines..."
+            aria-label="Search recipes or cuisines" placeholder="Search recipes or cuisines..."
             className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
         </div>
 
         {/* Recipe Selection List */}
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+          {!filtered.length && <p role="status" className="p-3 text-sm">No recipes match your search.</p>}
           {filtered.map((recipe) => (
             <button
               type="button"
               key={recipe.id}
               onClick={async () => {
-                if(await onSelectRecipe(recipe)!==false)onClose();
+                if(await onSelectRecipe(recipe)!==false)dismiss();
               }}
               className="flex w-full items-center justify-between p-3 text-left rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
             >
@@ -98,7 +110,6 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
             </button>
           ))}
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 };

@@ -46,3 +46,21 @@ export function refreshPlannedRecipe(plan: WeeklyPlan, id: string, update: Parti
   }
   return result;
 }
+
+/** Counts actual scheduled dishes, not invented nutrition or flavor scores. */
+export function plannedCuisineMix(plan: WeeklyPlan) {
+  const groups=new Map<string,{cuisine:string,count:number}>();
+  let total=0;
+  for(const day of Object.values(plan || {})) {
+    for(const meal of meals) {
+      const recipe=day?.[meal];
+      if(!recipe)continue;
+      const cuisine=typeof recipe.cuisine==='string'&&recipe.cuisine.trim()?recipe.cuisine.trim():'Unspecified';
+      const key=cuisine.toLowerCase();
+      const existing=groups.get(key);
+      if(existing)existing.count++;else groups.set(key,{cuisine,count:1});
+      total++;
+    }
+  }
+  return {total,cuisines:[...groups.values()].sort((a,b)=>b.count-a.count||a.cuisine.localeCompare(b.cuisine))};
+}

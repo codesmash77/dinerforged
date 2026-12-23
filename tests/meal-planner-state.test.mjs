@@ -34,3 +34,10 @@ test('updating a scheduled recipe refreshes all occupied slots without changing 
   assert.equal(plan.mon.dinner.ingredients[0].name, 'rice');
   assert.equal(refreshPlannedRecipe(plan, 'unknown', {}), plan);
 });
+
+test('cuisine analytics report actual scheduled meals and no fabricated empty balance',async()=>{
+ const {plannedCuisineMix}=await import('../src/utils/mealPlannerState.ts');
+ assert.deepEqual(plannedCuisineMix({mon:{},tue:{}}),{total:0,cuisines:[]});
+ const plan={mon:{breakfast:{cuisine:'Italian'},lunch:{cuisine:'Japanese'}},tue:{dinner:{cuisine:' italian '}}};
+ assert.deepEqual(plannedCuisineMix(plan),{total:3,cuisines:[{cuisine:'Italian',count:2},{cuisine:'Japanese',count:1}]});
+});

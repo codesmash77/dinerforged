@@ -3,6 +3,8 @@ import { Bookmark, Search } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { RecipeCard } from '../components/recipes/RecipeCard';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
+import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
+import { availableRecipes } from '../utils/mealPlannerState';
 import { recipes as seedRecipes } from '../data/recipes';
 import { Recipe } from '../types';
 
@@ -10,11 +12,10 @@ export const FavoritesPage: React.FC = () => {
   const { savedRecipeIds, customRecipes, deletedRecipeIds = [] } = useAppStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
 
   // Combine custom and seed recipes, filtering out deleted ones
-  const allRecipes = [...customRecipes, ...seedRecipes].filter(
-    (recipe) => !deletedRecipeIds.includes(recipe.id)
-  );
+  const allRecipes = availableRecipes(customRecipes, seedRecipes, deletedRecipeIds);
   
   // Filter only bookmarked recipes matching the search query
   const bookmarkedRecipes = allRecipes.filter((recipe) => 
@@ -65,11 +66,13 @@ export const FavoritesPage: React.FC = () => {
               key={recipe.id}
               recipe={recipe}
               onSelect={(r) => setSelectedRecipe(r)}
+              onEdit={setRecipeToEdit}
             />
           ))}
         </div>
       )}
       {selectedRecipe && <RecipeDetails recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} />}
+      <CustomRecipeModal isOpen={recipeToEdit !== null} recipeToEdit={recipeToEdit} onClose={() => setRecipeToEdit(null)} />
     </div>
   );
 };

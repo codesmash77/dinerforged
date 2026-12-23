@@ -4,6 +4,7 @@ import { initGoogleTokenClient, loadGoogleIdentity, uploadBackupToDrive, downloa
 import { LegalModal } from './LegalModal';
 import { useAppStore } from '../../store/useAppStore';
 import { makeCloudSnapshot, replaceCloudWorkspace } from '../../utils/cloudBackup';
+import { restoreKitchenSnapshot } from '../../utils/kitchenWriteGuard';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -125,23 +126,15 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
           `Replace this browser’s current recipes, bookmarks, meal plan, grocery checks, techniques and utensils with this backup (${workspace.customRecipes.length} custom recipes)? Your current appearance setting will stay the same. Older backups without manual groceries leave those groceries as-is. This cannot be undone.`
         ),
         async workspace => {
-          if (!active()) return;
+          if (!active()) throw new Error('Restore canceled. No local data was changed.');
           const options = useAppStore.persist.getOptions();
           if (!options.storage || !options.name) throw new Error('Local storage is unavailable. No workspace data was changed.');
-          const previous = await options.storage.getItem(options.name);
-          if (!active()) throw new Error('Restore canceled.');
           const next = { ...useAppStore.getState(), ...workspace };
-          // Save one complete record before hydration. An atomic storage write
-          // failure (such as quota) leaves the previous record and store intact.
-          await options.storage.setItem(options.name, { state: options.partialize?.(next) ?? next, version: options.version });
-          try {
+          const serialized = JSON.stringify({ state: options.partialize?.(next) ?? next, version: options.version });
+          await restoreKitchenSnapshot(serialized, async () => {
             await useAppStore.persist.rehydrate();
             if (!useAppStore.persist.hasHydrated()) throw new Error('Could not reload local data.');
-          } catch (error) {
-            if (previous) await options.storage.setItem(options.name, previous);
-            else await options.storage.removeItem(options.name);
-            throw error;
-          }
+          });
         },
       );
       if (active()) setStatusMessage({

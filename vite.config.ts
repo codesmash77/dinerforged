@@ -44,18 +44,18 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: 'pwa-192x192.png',
+            src: 'pwa-192x192.png?v=3',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'pwa-512x512.png?v=3',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'
           },
-          { src: 'forge-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+          { src: 'forge-icon.svg?v=3', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
         ],
       }
     })

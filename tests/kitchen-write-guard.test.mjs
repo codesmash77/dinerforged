@@ -10,7 +10,7 @@ function fixture(){
   vm.runInNewContext(source,{exports,__DINER_BUILD__:build,localStorage:storage,navigator:{locks},window:{addEventListener:(name,fn)=>listeners.set(name,fn)},console,Promise});
   return {api:exports,listeners};
  }
- return {values,tab};
+ return {values,tab,storage};
 }
 test('concurrent kitchen snapshots serialize under Web Locks and stale save cannot overwrite newer data',async()=>{
  const f=fixture(),a=f.tab(OLD).api,b=f.tab(OLD).api;
@@ -30,4 +30,29 @@ test('rejected reservation can roll back only when exact old active controller i
  const f=fixture(),a=f.tab(OLD).api;await a.adoptVerifiedKitchenBuild(OLD);a.kitchenStorage.getItem(KEY);
  assert.equal(await a.reserveKitchenGeneration(NEW),true);assert.equal(await a.cancelKitchenGeneration(NEW,null),false);assert.equal(JSON.parse(f.values.get(EPOCH)).phase,'pending');
  assert.equal(await a.cancelKitchenGeneration(NEW,OLD),true);assert.equal(JSON.parse(f.values.get(EPOCH)).build,OLD);assert.equal(a.canEditKitchen(),true);
+});
+
+test('confirmed backup rejects quota errors without hydration or lost prior state',async()=>{
+ const f=fixture(),a=f.tab(OLD).api;await a.adoptVerifiedKitchenBuild(OLD);a.kitchenStorage.getItem(KEY);await a.kitchenStorage.setItem(KEY,'original');
+ const raw=f.storage.setItem;f.storage.setItem=(k,v)=>{if(k===KEY)throw Error('QuotaExceededError');raw(k,v)};
+ await assert.rejects(()=>a.restoreKitchenSnapshot('restore',()=>assert.fail('must not hydrate')),/could not save this backup/);
+ assert.equal(f.values.get(KEY),'original');
+});
+test('confirmed backup stale baseline rejects race even before storage event fires',async()=>{
+ const f=fixture(),a=f.tab(OLD).api,b=f.tab(OLD).api;await a.adoptVerifiedKitchenBuild(OLD);
+ a.kitchenStorage.getItem(KEY);b.kitchenStorage.getItem(KEY);await a.kitchenStorage.setItem(KEY,'newer');
+ await assert.rejects(()=>b.restoreKitchenSnapshot('older-restored',()=>assert.fail('must not hydrate')),/newer or unavailable/);
+ assert.equal(f.values.get(KEY),'newer');
+});
+test('confirmed backup persists exact bytes before hydration and rolls back only own write on hydrate failure',async()=>{
+ const f=fixture(),a=f.tab(OLD).api;await a.adoptVerifiedKitchenBuild(OLD);a.kitchenStorage.getItem(KEY);await a.kitchenStorage.setItem(KEY,'original');
+ await a.restoreKitchenSnapshot('restored',async()=>{assert.equal(f.values.get(KEY),'restored');assert.equal(a.kitchenStorage.getItem(KEY),'restored');assert.equal(a.canEditKitchen(),false)});
+ assert.equal(a.canEditKitchen(),true);
+ await assert.rejects(()=>a.restoreKitchenSnapshot('bad',async()=>{throw Error('hydrate failure')}),/original saved kitchen was restored/);
+ assert.equal(f.values.get(KEY),'restored');
+});
+test('failed restore never rolls back another writer or newer generation',async()=>{
+ const f=fixture(),a=f.tab(OLD).api;await a.adoptVerifiedKitchenBuild(OLD);a.kitchenStorage.getItem(KEY);await a.kitchenStorage.setItem(KEY,'original');
+ await assert.rejects(()=>a.restoreKitchenSnapshot('restored',async()=>{f.values.set(KEY,'independent-newer');throw Error('hydrate failure')}),/Could not verify or roll back/);
+ assert.equal(f.values.get(KEY),'independent-newer');
 });

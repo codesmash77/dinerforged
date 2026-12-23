@@ -105,3 +105,8 @@
 @media(prefers-reduced-motion:no-preference){
   .df-colophon[data-motion-visible="false"] :is(.df-seal-orbit,.df-seal-ember){animation-play-state:paused;}
 }
+.df-planner-dialog::backdrop { background:rgba(18,16,15,.72); }
+@media(prefers-reduced-motion:no-preference){
+  .df-planner-dialog[open]{animation:df-overlay-settle var(--df-move-medium) var(--df-move-out);}
+  .df-planner-dialog[open]::backdrop{animation:df-overlay-veil 185ms ease-out;}
+}
