@@ -1,16 +1,22 @@
 import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
 import React, { useState, useEffect, useRef } from 'react';
-import { ShoppingCart, CheckSquare, Square, Trash2, Printer, Copy, Check, Plus } from 'lucide-react';
+import { ShoppingCart, CheckSquare, Square, Trash2, Printer, Copy, Check, Plus, SlidersHorizontal, ChevronDown } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import './kitchen-workspaces.css';
 import { useAppStore } from '../store/useAppStore';
 import { aggregateRecipeIngredients } from '../utils/aggregator';
 import { Recipe } from '../types';
 
+import { pantryName, pantryExpired } from '../utils/pantryInventory';
 import { combineShoppingItems, shoppingListText, type CustomShoppingItem } from '../utils/shoppingList';
 
 export const ShoppingListPage: React.FC = () => {
   const { weeklyPlan, checkedShoppingItems, toggleShoppingItem, clearCheckedShoppingItems, customShoppingItems: customItems, addCustomShoppingItem, removeCustomShoppingItem } = useAppStore();
+  const pantry=useAppStore(s=>s.pantryItems);
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const copyReset = useRef<number>();
+  const quickName = useRef<HTMLInputElement>(null);
+  const aisleRefs = useRef(new Map<string, HTMLDivElement>());
   useEffect(() => () => window.clearTimeout(copyReset.current), []);
 
   const [newItemName, setNewItemName] = useState('');
@@ -31,7 +37,7 @@ export const ShoppingListPage: React.FC = () => {
     };
 
     addCustomShoppingItem(newItem);
-    if(await flushKitchen())setNewItemName('');
+    if(await flushKitchen()){setNewItemName('');quickName.current?.focus({preventScroll:true});}
   };
 
   const handleRemoveCustomItem = (id: string) => {
@@ -58,6 +64,9 @@ export const ShoppingListPage: React.FC = () => {
     checkedCount += items.filter(({ id }) => checkedShoppingItems[id]).length;
   }
 
+  const remainingCount = totalItemsCount - checkedCount;
+  const aisles = Array.from(combinedCategories).filter(([, items]) => items.length > 0);
+  const jumpAisle = (category: string) => aisleRefs.current.get(category)?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   const progressPercentage = totalItemsCount > 0 ? Math.round((checkedCount / totalItemsCount) * 100) : 0;
 
   const handleCopyTextList = async () => {
@@ -77,15 +86,16 @@ export const ShoppingListPage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 pb-24 print:p-0">
+    <div className="df-workspace df-basket mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 pb-24 print:p-0">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 print:mb-4">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5 print:mb-4">
         <div>
+          <p className="df-work-kicker print:hidden">MARKET / YOUR BASKET</p>
           <h1 className="text-3xl font-display font-bold text-slate-900 dark:text-white print:text-black">
             Smart Grocery List
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 print:hidden">
-            Add your own items or use ingredients from your meal planner.
+            Check off the week’s ingredients, aisle by aisle. Add anything missing.
           </p>
         </div>
 
@@ -123,93 +133,63 @@ export const ShoppingListPage: React.FC = () => {
 
       {copyState === 'failed' && <p role="status" className="mb-4 text-sm text-slate-700 dark:text-slate-300 print:hidden">Could not copy the list. Check your browser’s clipboard permission or use Print List.</p>}
 
-      {/* Quick-Add Ad-Hoc Item Form */}
-      <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 print:hidden">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">Add Shopping Item</h3>
-        <form onSubmit={handleAddCustomItem} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <input
-            type="text"
-            required
-            aria-label="Item name" maxLength={160}
-            value={newItemName}
-            onChange={(e) => setNewItemName(e.target.value)}
-            placeholder="Item name (e.g., Milk, Eggs, Coffee)..."
-            className="sm:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
-          />
-          <input
-            type="text"
-            aria-label="Category" maxLength={80}
-            value={newItemCategory}
-            onChange={(e) => setNewItemCategory(e.target.value)}
-            placeholder="Category (e.g., Dairy)"
-            className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
-          />
-          <input
-            type="text"
-            aria-label="Quantity" maxLength={40}
-            value={newItemAmount}
-            onChange={(e) => setNewItemAmount(e.target.value)}
-            placeholder="Qty"
-            className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
-          />
-          <input
-            type="text"
-            aria-label="Unit (optional)" maxLength={40}
-            value={newItemUnit}
-            onChange={(e) => setNewItemUnit(e.target.value)}
-            placeholder="Unit (optional)"
-            className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-culinary-500 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
-          />
-          <button
-            type="submit"
-            className="sm:col-span-2 flex items-center justify-center gap-1.5 rounded-xl bg-culinary-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-culinary-400 transition-colors shadow-sm"
-          >
-            <Plus className="h-4 w-4" /> Add Item
-          </button>
-        </form>
-      </div>
-
-      {/* Progress Bar */}
       {totalItemsCount > 0 && (
-        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 print:hidden">
-          <div className="flex justify-between items-center text-sm font-bold text-slate-900 dark:text-white mb-2">
-            <span>Checklist Progress</span>
-            <span className="text-culinary-600 dark:text-culinary-400">
-              {checkedCount} / {totalItemsCount} items ({percentageString(checkedCount, totalItemsCount)}%)
-            </span>
-          </div>
-          <div className="h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-culinary-500 transition-all duration-300"
-              style={{ width: `${progressPercentage}%` }}
-            />
-          </div>
+        <section className="df-basket-progress print:hidden" aria-label="Checklist Progress">
+          <div><strong>{remainingCount} to get</strong><span>{checkedCount} of {totalItemsCount} checked · {percentageString(checkedCount,totalItemsCount)}%</span></div>
+          <progress value={checkedCount} max={totalItemsCount} aria-label="Shopping checklist progress"/>
+        </section>
+      )}
+
+      {/* Quick add keeps the list visible; expand only when quantity or aisle is needed. */}
+      <form onSubmit={handleAddCustomItem} className="df-basket-quick print:hidden" aria-label="Add Shopping Item">
+        <div className="df-basket-compose">
+          <input ref={quickName} type="text" required aria-label="Item name" maxLength={160} value={newItemName}
+            onChange={(e)=>setNewItemName(e.target.value)} placeholder="Add milk, eggs, coffee…" className="df-work-input"/>
+          <button type="submit" className="df-work-primary" disabled={!newItemName.trim() || customItems.length>=2000}>
+            <Plus className="h-4 w-4" aria-hidden="true"/> Add Item
+          </button>
         </div>
+        <details className="df-basket-advanced">
+          <summary><SlidersHorizontal size={16} aria-hidden="true"/> Aisle & quantity <span>{newItemCategory || 'Pantry & Household'} · {newItemAmount || '1'} {newItemUnit}</span><ChevronDown size={16} aria-hidden="true"/></summary>
+          <div className="df-basket-fields">
+            <label>Aisle<input type="text" aria-label="Category" maxLength={80} value={newItemCategory} onChange={(e)=>setNewItemCategory(e.target.value)} placeholder="Dairy" className="df-work-input"/></label>
+            <label>Quantity<input type="text" aria-label="Quantity" maxLength={40} value={newItemAmount} onChange={(e)=>setNewItemAmount(e.target.value)} placeholder="1" className="df-work-input"/></label>
+            <label>Unit<input type="text" aria-label="Unit (optional)" maxLength={40} value={newItemUnit} onChange={(e)=>setNewItemUnit(e.target.value)} placeholder="g, ml…" className="df-work-input"/></label>
+          </div>
+        </details>
+      </form>
+
+      {aisles.length > 1 && (
+        <nav className="df-aisle-rail print:hidden" aria-label="Jump to grocery aisle">
+          <span>Aisles</span>{aisles.map(([category,items])=><button type="button" key={category} onClick={()=>jumpAisle(category)}>{category}<small>{items.filter(i=>!checkedShoppingItems[i.id]).length}</small></button>)}
+        </nav>
       )}
 
       {/* Empty State */}
       {totalItemsCount === 0 && (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-12 text-center dark:border-slate-800 my-6">
+        <div className="df-basket-empty rounded-2xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-800 my-4">
           <ShoppingCart className="mx-auto h-12 w-12 text-slate-400 mb-3" />
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">Your Shopping List is Empty</h3>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Use the form above to add custom items, or assign recipes to your Meal Planner.
+            Add a grocery above or plan a meal to fill your basket automatically.
           </p>
+          <Link to="/planner" className="df-work-link mt-3 inline-flex">Open meal planner →</Link>
         </div>
       )}
 
       {/* Categorized List */}
-      <div className="space-y-6">
+      <div className="space-y-4">
         {Array.from(combinedCategories).map(([category, items]) => {
           if (!items || items.length === 0) return null;
 
           return (
             <div
               key={category}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 print:shadow-none print:border-b print:rounded-none"
+              ref={el => {if(el)aisleRefs.current.set(category,el);else aisleRefs.current.delete(category)}}
+              className="df-basket-aisle rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 print:shadow-none print:border-b print:rounded-none"
             >
               <h3 className="text-md font-bold uppercase tracking-wider text-culinary-600 dark:text-culinary-400 mb-4 print:text-black">
-                {category} ({items.length})
+                {category} <span className="df-basket-aisle-count">{items.filter(item=>!checkedShoppingItems[item.id]).length} left</span>
               </h3>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -220,8 +200,8 @@ export const ShoppingListPage: React.FC = () => {
                   return (
                     <div
                       key={item.id}
-                      className={`flex items-center justify-between py-3 transition-colors gap-3 ${
-                        isChecked ? 'opacity-50 line-through' : ''
+                      className={`flex items-center justify-between py-2 transition-colors gap-2 ${
+                        isChecked ? 'df-basket-checked line-through' : ''
                       }`}
                     >
                       <button
@@ -233,6 +213,7 @@ export const ShoppingListPage: React.FC = () => {
                         {isChecked ? <CheckSquare className="h-5 w-5 shrink-0 text-culinary-500 print:hidden" aria-hidden="true" /> : <Square className="h-5 w-5 shrink-0 text-slate-400 print:hidden" aria-hidden="true" />}
                         <span className="text-sm font-semibold text-slate-900 dark:text-white print:text-black break-words min-w-0">
                           {item.name}
+                          {pantry.some(p=>!pantryExpired(p)&&pantryName(p.name)===pantryName(item.name))&&<small className="block text-xs font-medium text-emerald-700 dark:text-emerald-300 print:hidden">In saved pantry · check quantity</small>}
                         </span>
                       </button>
 

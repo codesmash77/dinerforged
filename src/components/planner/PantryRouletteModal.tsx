@@ -4,6 +4,8 @@ import { Recipe } from '../../types';
 import { recipes as seedRecipes } from '../../data/recipes';
 import { availableRecipes, matchPantry } from '../../utils/mealPlannerState';
 import { useAppStore } from '../../store/useAppStore';
+import { pantryExpired, pantryNames, isPantryItem, type PantryItem } from '../../utils/pantryInventory';
+import { flushKitchen } from '../../utils/kitchenWriteGuard';
 import { wrapDialogTab } from '../../utils/dialogFocus';
 
 interface PantryRouletteModalProps {
@@ -18,7 +20,27 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
   onSelectRecipe,
 }) => {
   const customRecipes = useAppStore((state) => state.customRecipes);
+  const inventory=useAppStore(state=>state.pantryItems);
+  const setInventory=useAppStore(state=>state.setPantryItems);
+  const [inventoryDraft,setInventoryDraft]=useState({name:'',amount:'',unit:'',expiresOn:''});
+  const [editing,setEditing]=useState<string|null>(null);
+  const [inventoryStatus,setInventoryStatus]=useState('');
+  const [inventoryBusy,setInventoryBusy]=useState(false);
   const [pantryInput, setPantryInput] = useState('');
+  const saveInventory=async(next:PantryItem[])=>{
+    if(inventoryBusy)return false;
+    setInventoryBusy(true);setInventoryStatus('');
+    setInventory(next);
+    const ok=await flushKitchen();setInventoryBusy(false);setInventoryStatus(ok?'Pantry saved in this browser.':'Pantry could not be confirmed. Reload before editing again.');
+    return ok;
+  };
+  const addInventory=async()=>{
+    const item={id:editing??'pantry-'+crypto.randomUUID(),name:inventoryDraft.name.trim(),amount:inventoryDraft.amount.trim(),unit:inventoryDraft.unit.trim(),expiresOn:inventoryDraft.expiresOn};
+    if(!isPantryItem(item)||(!editing&&inventory.length>=300)){setInventoryStatus('Enter a valid item name and optional expiry; the pantry supports up to 300 items.');return;}
+    if(await saveInventory(editing?inventory.map(i=>i.id===editing?item:i):[...inventory,item])){
+      setInventoryDraft({name:'',amount:'',unit:'',expiresOn:''});setEditing(null);
+    }
+  };
   const deletedIds = useAppStore((state) => state.deletedRecipeIds);
   const [submittedPantry, setSubmittedPantry] = useState<string | null>(null);
 
@@ -54,6 +76,21 @@ export const PantryRouletteModal: React.FC<PantryRouletteModalProps> = ({
         </div>
 
         <div className="mt-4 space-y-4">
+          <section className="rounded-xl border border-slate-300 p-3 dark:border-slate-700" aria-label="Saved pantry inventory">
+            <h3 className="text-sm font-bold">Saved pantry · {inventory.length} items</h3>
+            <p className="mt-1 text-xs">Record what you have, optional quantity and expiry. Dates are reminders, not food-safety guarantees. Past-expiry items are excluded from recipe matching.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <label className="text-xs font-semibold">Item name<input aria-label="Pantry item name" maxLength={120} value={inventoryDraft.name} onChange={e=>setInventoryDraft(v=>({...v,name:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent p-2"/></label>
+              <label className="text-xs font-semibold">Quantity (optional)<input aria-label="Pantry quantity" maxLength={30} value={inventoryDraft.amount} placeholder="e.g. 250" onChange={e=>setInventoryDraft(v=>({...v,amount:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent p-2"/></label>
+              <label className="text-xs font-semibold">Unit (optional)<input aria-label="Pantry unit" maxLength={30} value={inventoryDraft.unit} placeholder="e.g. g, jars" onChange={e=>setInventoryDraft(v=>({...v,unit:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent p-2"/></label>
+              <label className="text-xs font-semibold">Expiry (optional)<input aria-label="Pantry expiry" type="date" value={inventoryDraft.expiresOn} onChange={e=>setInventoryDraft(v=>({...v,expiresOn:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border bg-transparent p-2"/></label>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={inventoryBusy||!inventoryDraft.name.trim()} onClick={addInventory} className="min-h-11 rounded-lg bg-culinary-500 px-3 text-xs font-semibold text-slate-950 disabled:opacity-50">{editing?'Save item':'Add pantry item'}</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setInventoryDraft({name:'',amount:'',unit:'',expiresOn:''});}} className="min-h-11 rounded-lg border px-3 text-xs">Cancel edit</button>}<button type="button" disabled={!pantryNames(inventory).length} onClick={()=>{setPantryInput(pantryNames(inventory).join(', '));setSubmittedPantry(pantryNames(inventory).join(', '));}} className="min-h-11 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50">Match saved pantry</button></div>
+            {inventoryStatus&&<p role="status" className="mt-2 text-xs">{inventoryStatus}</p>}
+            <ul className="mt-3 grid max-h-52 gap-2 overflow-auto">
+              {inventory.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-sm"><div className="min-w-0 flex-1"><strong className="break-words">{item.name}</strong><p className="break-words text-xs">{[item.amount,item.unit].filter(Boolean).join(' ')}{item.expiresOn?' · '+item.expiresOn:''}{pantryExpired(item)?' · Past expiry date':''}</p></div><button type="button" disabled={inventoryBusy} aria-label={'Edit '+item.name} onClick={()=>{setEditing(item.id);setInventoryDraft(item);}} className="min-h-11 px-2 text-xs font-semibold">Edit</button><button type="button" disabled={inventoryBusy} aria-label={'Remove '+item.name} onClick={()=>void saveInventory(inventory.filter(i=>i.id!==item.id))} className="min-h-11 px-2 text-xs font-semibold">Remove</button></li>)}
+            </ul>
+          </section>
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Enter Available Fridge & Pantry Items (comma separated)

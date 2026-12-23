@@ -1,6 +1,8 @@
 import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
-import React, { useRef, useState } from 'react';
-import { Plus, Trash2, Dices, Recycle, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useRef, useState, useEffect } from 'react';
+import { Plus, Trash2, Dices, Recycle, ChevronLeft, ChevronRight, Sunrise, Sun, Moon, ShoppingBasket } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import './kitchen-workspaces.css';
 import { WeeklyPlan, Recipe } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { calculateInventoryReuseIndex } from '../utils/planOptimizer';
@@ -10,6 +12,8 @@ import { FlavorAnalyticsWidget } from '../components/planner/FlavorAnalyticsWidg
 
 const DAYS: (keyof WeeklyPlan)[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const MEALS: ('breakfast' | 'lunch' | 'dinner')[] = ['breakfast', 'lunch', 'dinner'];
+const DAYS_LONG = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const MEAL_ICON = { breakfast: Sunrise, lunch: Sun, dinner: Moon };
 
 export const MealPlannerPage: React.FC = () => {
   const { weeklyPlan, setMealPlanSlot, clearWeeklyPlan } = useAppStore();
@@ -20,6 +24,20 @@ export const MealPlannerPage: React.FC = () => {
   const [pantrySuggestion, setPantrySuggestion] = useState<Recipe | null>(null);
   const weekRef = useRef<HTMLDivElement>(null);
   const [visibleDay, setVisibleDay] = useState(0);
+  useEffect(()=>{
+    const rail=weekRef.current;if(!rail)return;
+    const wheel=(event:WheelEvent)=>{
+      if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY)||!event.deltaY)return;
+      if(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable=true],dialog'))return;
+      const max=rail.scrollWidth-rail.clientWidth;if(max<2)return;
+      const amount=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?rail.clientWidth:1);
+      const next=Math.max(0,Math.min(max,rail.scrollLeft+amount));
+      // At either boundary, return native vertical wheel control to the page.
+      if(Math.abs(next-rail.scrollLeft)<1)return;
+      event.preventDefault();rail.scrollLeft=next;
+    };
+    rail.addEventListener('wheel',wheel,{passive:false});return()=>rail.removeEventListener('wheel',wheel);
+  },[]);
   const scrollToDay = (index: number) => {
     const rail = weekRef.current;
     const card = rail?.children.item(index) as HTMLElement | null;
@@ -39,6 +57,8 @@ export const MealPlannerPage: React.FC = () => {
   const hasMeals = DAYS.some(day => MEALS.some(meal => Boolean(weeklyPlan[day]?.[meal])));
 
   const optimization = calculateInventoryReuseIndex(weeklyPlan);
+  const dayCounts = DAYS.map(day=>MEALS.filter(meal=>Boolean(weeklyPlan[day]?.[meal])).length);
+  const mealsPlanned = dayCounts.reduce((sum,count)=>sum+count,0);
 
   const handleOpenPicker = async (day: keyof WeeklyPlan, meal: 'breakfast' | 'lunch' | 'dinner') => {
     if(!canEditKitchen())return;
@@ -58,15 +78,16 @@ export const MealPlannerPage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 pb-24">
+    <div className="df-workspace df-weekboard mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 pb-24">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
         <div>
+          <p className="df-work-kicker">KITCHEN / MENU BOARD</p>
           <h1 className="text-3xl font-display font-bold text-slate-900 dark:text-white">
-            7-Day Meal Planner & Optimization
+            7-Day Meal Planner
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Organize weekly meals and minimize food waste with our Inventory Reuse Index.
+            Put meals on your board. The shopping list follows your plan.
           </p>
         </div>
 
@@ -96,58 +117,41 @@ export const MealPlannerPage: React.FC = () => {
         </div>
       )}
 
-      {/* Analytics & Reuse Index Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center gap-2 text-culinary-600 dark:text-culinary-400 mb-2">
-            <Recycle className="h-5 w-5" />
-            <h3 className="text-md font-bold text-slate-900 dark:text-white">Inventory Reuse Score</h3>
-          </div>
-          <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
-            {optimization.reuseIndexScore}%
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {optimization.reusedIngredientsCount} overlapping ingredients reused across {optimization.totalRecipes} planned dishes.
-          </p>
-        </div>
-
-        <div className="md:col-span-2">
-          <FlavorAnalyticsWidget plan={weeklyPlan} />
-        </div>
+      {/* Task-first board: pick a day or a meal before looking at insights. */}
+      <div className="df-week-summary">
+        <div><strong>{mealsPlanned} / 21</strong><span>meals planned</span></div>
+        <span className="df-week-meter" aria-hidden="true">{Array.from({length:21},(_,index)=><i key={index} data-filled={index<mealsPlanned||undefined}/>)}</span>
+        <Link className="df-work-link" to="/shopping"><ShoppingBasket size={17} aria-hidden="true"/> Shopping</Link>
       </div>
-
       {/* 7-Day Grid */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 xl:hidden">
-        <p className="text-xs text-slate-600 dark:text-slate-400">Swipe through your week or pick a day.</p>
+      <div className="df-week-pager mb-2 flex flex-wrap items-center justify-between gap-2 xl:hidden">
+        <p className="text-sm font-semibold">Swipe your week <span className="df-week-note">or choose a day.</span></p>
         <div className="flex gap-1">
           <button type="button" aria-label="Previous day" disabled={visibleDay === 0} onClick={() => scrollToDay(visibleDay - 1)} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg border border-slate-300 disabled:opacity-40 dark:border-slate-700"><ChevronLeft className="h-5 w-5"/></button>
           <button type="button" aria-label="Next day" disabled={visibleDay === DAYS.length - 1} onClick={() => scrollToDay(visibleDay + 1)} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg border border-slate-300 disabled:opacity-40 dark:border-slate-700"><ChevronRight className="h-5 w-5"/></button>
         </div>
       </div>
-      <div className="mb-3 grid grid-cols-7 gap-1 xl:hidden" aria-label="Choose meal plan day">
-        {DAYS.map((day,index) => <button type="button" key={day} aria-label={`Show ${day}`} aria-current={index===visibleDay ? 'true' : undefined} onClick={() => scrollToDay(index)} className={`min-h-[44px] rounded-lg border text-xs font-bold uppercase ${index===visibleDay ? 'border-culinary-500 text-culinary-600 dark:text-culinary-400' : 'border-slate-200 dark:border-slate-800'}`}>{day}</button>)}
+      <div className="df-week-days mb-3 grid grid-cols-7 gap-1 xl:hidden" aria-label="Choose meal plan day">
+        {DAYS.map((day,index) => <button type="button" key={day} aria-label={`Show ${day}`} aria-current={index===visibleDay ? 'true' : undefined} onClick={() => scrollToDay(index)} className={`min-h-[44px] rounded-lg border text-xs font-bold uppercase ${index===visibleDay ? 'border-culinary-500 text-culinary-600 dark:text-culinary-400' : 'border-slate-200 dark:border-slate-800'}`}><span>{day}</span><small>{dayCounts[index]}/3</small></button>)}
       </div>
-      <div ref={weekRef} onScroll={syncDay} role="region" aria-label="Weekly meals" tabIndex={0} className="relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-culinary-500 flex snap-x snap-proximity gap-4 overflow-x-auto pb-3 after:w-[14%] after:shrink-0 after:content-[''] sm:after:w-[56%] lg:after:w-[70%] xl:grid xl:grid-cols-7 xl:overflow-visible xl:pb-0 xl:after:hidden">
-        {DAYS.map((day) => (
-          <div key={day} className="w-[86%] shrink-0 snap-start sm:w-[44%] lg:w-[30%] xl:w-auto xl:min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-culinary-600 dark:text-culinary-400 border-b pb-2 mb-3 dark:border-slate-800">
-              {day}
-            </h3>
+      <div ref={weekRef} onScroll={syncDay} role="region" aria-label="Weekly meals" tabIndex={0} onKeyDown={event=>{if(event.target!==weekRef.current)return;let day=visibleDay;if(event.key==='ArrowLeft')day--;else if(event.key==='ArrowRight')day++;else if(event.key==='Home')day=0;else if(event.key==='End')day=6;else return;event.preventDefault();scrollToDay(Math.max(0,Math.min(6,day)));}} className="df-week-rail relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-culinary-500 flex snap-x snap-proximity gap-4 overflow-x-auto pb-3 after:w-[14%] after:shrink-0 after:content-[''] sm:after:w-[56%] lg:after:w-[70%] xl:grid xl:grid-cols-7 xl:overflow-visible xl:pb-0 xl:after:hidden">
+        {DAYS.map((day,index) => (
+          <div key={day} className="df-week-card w-[86%] shrink-0 snap-start sm:w-[44%] lg:w-[30%] xl:w-auto xl:min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="df-week-card-head"><h3>{DAYS_LONG[index]}</h3><span>{dayCounts[index]}/3</span></div>
 
             <div className="space-y-3">
               {MEALS.map((meal) => {
                 const assigned = weeklyPlan[day][meal];
+                const Icon = MEAL_ICON[meal];
                 return (
-                  <div key={meal} className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 dark:border-slate-800/80 dark:bg-slate-800/40">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                      {meal}
-                    </span>
+                  <div key={meal} className="df-meal-slot rounded-lg border border-slate-100 bg-slate-50 p-2.5 dark:border-slate-800/80 dark:bg-slate-800/40" data-assigned={Boolean(assigned)||undefined}>
+                    <span className="df-meal-kind"><Icon size={15} aria-hidden="true"/>{meal}</span>
 
                     {assigned ? (
                       <div className="mt-1 flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
-                          {assigned.title}
-                        </span>
+                        <button type="button" aria-label={`Change ${meal} on ${day}: ${assigned.title}`} onClick={()=>handleOpenPicker(day,meal)} className="df-meal-assigned text-left text-sm font-bold min-h-[44px] min-w-0 grow" title="Change planned meal">
+                          {assigned.title}<span>Change ↗</span>
+                        </button>
                         <button
                           aria-label={`Remove ${meal} on ${day}`}
                           onClick={() => setMealPlanSlot(day, meal, undefined)}
@@ -172,6 +176,30 @@ export const MealPlannerPage: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* Insights follow the board so the primary task is never below the fold. */}
+      <section className="df-week-insights" aria-labelledby="df-week-insights-title">
+        <div className="df-week-insights-head"><p className="df-work-kicker">PLAN / INSIGHTS</p><h2 id="df-week-insights-title">Make the most of your week</h2></div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2 text-culinary-600 dark:text-culinary-400 mb-2">
+            <Recycle className="h-5 w-5" />
+            <h3 className="text-md font-bold text-slate-900 dark:text-white">Inventory Reuse Score</h3>
+          </div>
+          <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
+            {hasMeals ? `${optimization.reuseIndexScore}%` : '—'}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {hasMeals ? `${optimization.reusedIngredientsCount} ingredients recur across ${optimization.totalRecipes} planned meals. This is a planning index, not measured food waste.` : 'Add meals to see the inventory reuse index.'}
+          </p>
+        </div>
+
+        <div className="md:col-span-2">
+          <FlavorAnalyticsWidget plan={weeklyPlan} />
+        </div>
+      </div>
+
+      </section>
 
       {/* Picker Modal */}
       {activeSlot && (

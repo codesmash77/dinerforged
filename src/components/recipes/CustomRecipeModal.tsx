@@ -36,9 +36,9 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [cuisine, setCuisine] = useState('');
-  const [prepTime, setPrepTime] = useState(15);
-  const [cookTime, setCookTime] = useState(20);
-  const [baseServings, setBaseServings] = useState(4);
+  const [prepTime, setPrepTime] = useState<number | ''>(15);
+  const [cookTime, setCookTime] = useState<number | ''>(20);
+  const [baseServings, setBaseServings] = useState<number | ''>(4);
   const [difficulty, setDifficulty] = useState<'Easy' | 'Medium' | 'Hard'>('Medium');
 
   const [ingredients, setIngredients] = useState<(Ingredient & { amount: number | '' })[]>([]);
@@ -192,9 +192,9 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
       originStory: recipeToEdit?.originStory || 'Custom home creation',
       culturalContext: recipeToEdit?.culturalContext || 'Personal recipe collection',
       funFact: recipeToEdit?.funFact || 'Handcrafted in local Dinerforged workspace',
-      prepTimeMinutes: prepTime,
-      cookTimeMinutes: cookTime,
-      baseServings,
+      prepTimeMinutes: Number(prepTime),
+      cookTimeMinutes: Number(cookTime),
+      baseServings: Number(baseServings),
       difficulty,
       ingredients: formattedIngredients,
       instructions: formattedInstructions,
@@ -237,6 +237,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
             setCookTime(draft.cookTime);
             setBaseServings(draft.servings);
             setDifficulty(draft.difficulty);
+            if (draft.coverImage) setImageUrl(draft.coverImage);
             setIngredients(draft.ingredients.map((ingredient, index) => ({ ...ingredient, id: `import-ingredient-${index}` })));
             setInstructions(draft.instructions.map((text, index) => ({ id: `import-step-${index}`, text })));
           }} />}
@@ -287,7 +288,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                 min="0"
                 aria-label="Prep (mins)"
                 value={prepTime}
-                onChange={(e) => setPrepTime(Number(e.target.value))}
+                onChange={(e) => setPrepTime(e.target.value === '' ? '' : Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
@@ -298,7 +299,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                 min="0"
                 aria-label="Cook (mins)"
                 value={cookTime}
-                onChange={(e) => setCookTime(Number(e.target.value))}
+                onChange={(e) => setCookTime(e.target.value === '' ? '' : Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
@@ -309,7 +310,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                 min="1"
                 aria-label="Base Servings"
                 value={baseServings}
-                onChange={(e) => setBaseServings(Number(e.target.value))}
+                onChange={(e) => setBaseServings(e.target.value === '' ? '' : Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>

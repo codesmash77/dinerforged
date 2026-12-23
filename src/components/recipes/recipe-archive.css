@@ -224,3 +224,30 @@
 #root .df-cooking-mode{background:#12100f;color:#fff3de}
 #root .df-cooking-mode :is(.text-culinary-300,.text-culinary-400,.text-culinary-500,.text-culinary-600){color:#ffae82}
 #root .df-cooking-mode :is(.text-slate-300,.text-slate-400,.text-slate-500){color:#c8b9aa}
+
+/* Recipe workbench: content scrolls; close and Cook Now remain reachable. */
+.df-recipe-workbench[open]{display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - 1.4rem)}
+.df-recipe-workbench .df-recipe-detail-head{flex:0 0 auto;min-width:0}
+.df-recipe-detail-meta{display:flex;gap:.45rem .8rem;flex-wrap:wrap;align-items:center;margin-top:.4rem;font-size:.76rem;color:var(--ra-muted)}
+.df-recipe-detail-meta span{display:inline-flex;align-items:center;gap:.3rem}
+.df-recipe-detail-meta span+span{border-inline-start:1px solid var(--ra-edge);padding-inline-start:.75rem}
+.df-recipe-detail-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:.85rem .14rem .55rem .05rem;flex:1 1 auto;scrollbar-width:thin;scrollbar-color:var(--ra-edge) transparent}
+.df-ingredient-head{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.2rem}
+.df-ingredient-head>span{font-size:.78rem;font-weight:700;color:var(--ra-accent-ink)}
+.df-ingredient-check{justify-content:flex-start;min-height:44px;cursor:pointer;align-items:center}
+.df-ingredient-check>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.df-ingredient-check input[type=checkbox]{accent-color:var(--ra-accent-ink);width:19px;height:19px;flex:0 0 19px}
+.df-ingredient-check[data-available]>span:nth-child(2){text-decoration:line-through;color:var(--ra-muted)}
+.df-ingredient-check:focus-within{outline:2px solid var(--ra-violet);outline-offset:2px;border-radius:.25rem}
+.df-recipe-swap summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:.45rem;list-style:none;color:var(--ra-accent-ink);font-size:.76rem;cursor:pointer}
+.df-recipe-swap summary::-webkit-details-marker{display:none}
+.df-recipe-swap[open] summary svg{transform:rotate(180deg)}
+.df-recipe-swap p{line-height:1.45}
+.df-recipe-shopping{min-height:44px;display:inline-flex;align-items:center;gap:.4rem;font-size:.78rem;font-weight:750;color:var(--ra-accent-ink);border:1px solid var(--ra-edge);border-radius:.34rem;padding:.45rem .65rem;margin-top:.65rem}
+.df-recipe-shopping:hover{border-color:var(--ra-accent-ink)}
+.df-recipe-shopping:disabled{opacity:.56;cursor:not-allowed}
+.df-recipe-cook-dock{flex:0 0 auto;display:flex;align-items:center;gap:.7rem;justify-content:space-between;padding:.65rem 0 .1rem;border-top:1px solid var(--ra-edge)}
+.df-recipe-cook-dock .df-archive-add{min-height:48px;white-space:nowrap;margin-left:auto}
+.df-recipe-cook-note{font-size:.8rem;color:var(--ra-muted);line-height:1.35}
+@media(max-width:420px){.df-recipe-detail-meta{gap:.3rem .55rem;font-size:.72rem}.df-recipe-detail-meta span+span{padding-inline-start:.48rem}.df-recipe-cook-note{font-size:.72rem}.df-recipe-cook-dock{gap:.35rem}.df-recipe-cook-dock .df-archive-add{font-size:.78rem;padding-inline:.55rem}}
+@media(max-width:340px){.df-recipe-cook-dock{flex-wrap:wrap}.df-recipe-cook-dock .df-archive-add{margin-left:auto}.df-recipe-workbench .df-recipe-detail-title{font-size:1.48rem}}

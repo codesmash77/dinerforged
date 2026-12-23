@@ -41,3 +41,12 @@
   .df-guide-hint-actions { grid-column:2; }
   .df-guide-hint .df-guide-icon { align-self:start; margin-top:.13rem; }
 }
+
+/* Per-route first-use prompt, without consuming the first task's entire fold. */
+.df-guide-hint.df-guide-compact{display:flex;gap:.45rem;align-items:center;margin-top:.65rem;padding:.24rem .48rem;min-height:50px}
+.df-guide-compact .df-guide-icon{flex:none;align-self:center;margin:0}
+.df-guide-compact>p{min-width:0;flex:1;color:var(--df-ink);font-size:.79rem;line-height:1.32;margin:0}
+.df-guide-compact .df-guide-hint-actions{flex:none;flex-wrap:nowrap;gap:0}
+.df-guide-compact :is(.df-guide-link,.df-guide-hint-actions button){min-height:44px;min-width:44px;padding:.1rem .26rem}
+.df-guide-compact .df-guide-link{font-size:.78rem}
+@media(max-width:380px){.df-guide-compact .df-guide-link svg{display:none}.df-guide-compact>p{font-size:.76rem}}

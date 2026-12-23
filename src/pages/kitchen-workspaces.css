@@ -1,0 +1,69 @@
+/* Shared kitchen desk: editorial hierarchy, useful controls, no extra dependency.
+   Existing Diner palette and typography are inherited. */
+.df-workspace{position:relative;z-index:1}
+.df-work-kicker{font-size:.72rem;font-weight:750;letter-spacing:.14em;color:var(--df-energy);margin-bottom:.32rem}
+.df-work-primary,.df-work-link{min-height:44px;align-items:center;justify-content:center;gap:.38rem;display:inline-flex;font-weight:750;font-size:.84rem}
+.df-work-primary{border:1px solid var(--df-energy);background:var(--df-ink);color:var(--df-panel);border-radius:.55rem;padding:.55rem .76rem;white-space:nowrap}
+.df-work-primary:hover{background:var(--df-energy);color:var(--df-panel)}
+.df-work-primary:disabled{opacity:.48;cursor:not-allowed}
+.df-work-link{color:var(--df-energy);text-decoration:underline;text-underline-offset:.25em}
+.df-work-input{min-height:44px;width:100%;border:1px solid var(--df-edge);border-radius:.45rem;background:var(--df-panel);color:var(--df-ink);padding:.55rem .72rem;font-size:.88rem}
+.df-workspace :is(button,a,input,summary):focus-visible{outline:2px solid var(--df-energy);outline-offset:2px}
+.df-basket-progress{border-block:1px solid var(--df-edge);padding:.65rem .1rem;margin-bottom:1rem}
+.df-basket-progress>div{display:flex;justify-content:space-between;gap:.7rem;align-items:baseline;flex-wrap:wrap;font-size:.76rem;color:var(--df-muted);margin-bottom:.35rem}
+.df-basket-progress strong{color:var(--df-ink);font-family:'Diner Editorial',serif;font-size:1.35rem}
+.df-basket-progress progress{width:100%;height:.36rem;display:block;appearance:none;border:0;background:color-mix(in srgb,var(--df-edge) 75%,transparent);border-radius:1rem;overflow:hidden}
+.df-basket-progress progress::-webkit-progress-bar{background:transparent}
+.df-basket-progress progress::-webkit-progress-value{background:var(--df-energy)}
+.df-basket-progress progress::-moz-progress-bar{background:var(--df-energy)}
+.df-basket-quick{padding:.75rem;border:1px solid var(--df-edge);background:var(--df-panel);border-radius:.64rem;margin-bottom:1rem}
+.df-basket-compose{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem}
+.df-basket-advanced summary{display:flex;align-items:center;gap:.45rem;min-height:44px;list-style:none;color:var(--df-energy);font-size:.75rem;font-weight:700;cursor:pointer}
+.df-basket-advanced summary::-webkit-details-marker{display:none}
+.df-basket-advanced summary span{min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--df-muted);font-weight:500}
+.df-basket-advanced summary>svg:last-child{margin-left:auto;flex:none;transition:transform .18s}
+.df-basket-advanced[open] summary>svg:last-child{transform:rotate(180deg)}
+.df-basket-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem}
+.df-basket-fields label{min-width:0;font-size:.72rem;color:var(--df-muted);font-weight:700}
+.df-basket-fields input{margin-top:.25rem;padding-inline:.45rem}
+.df-aisle-rail{display:flex;gap:.45rem;align-items:center;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;padding:.25rem .1rem .65rem;margin-block:.1rem .6rem}
+.df-aisle-rail>span{color:var(--df-muted);font-size:.73rem;text-transform:uppercase;font-weight:800;letter-spacing:.08em}
+.df-aisle-rail button{display:inline-flex;align-items:center;gap:.45rem;flex:none;min-height:44px;padding:.45rem .75rem;border:1px solid var(--df-edge);border-radius:.35rem;background:var(--df-panel);font-size:.78rem;font-weight:650;color:var(--df-ink)}
+.df-aisle-rail button:hover{border-color:var(--df-energy)}
+.df-aisle-rail small{display:grid;place-items:center;min-width:1.45rem;height:1.45rem;border:1px solid var(--df-edge);border-radius:50%;color:var(--df-energy);font-weight:800}
+.df-basket-aisle{scroll-margin-top:6rem}
+.df-basket-aisle h3{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:.84rem;letter-spacing:.09em}
+.df-basket-aisle-count{font-size:.7rem;font-weight:600;white-space:nowrap;letter-spacing:normal;text-transform:none;color:var(--df-muted)}
+.df-basket-checked :is(button,span){color:var(--df-muted)}
+.df-basket-empty{background:color-mix(in srgb,var(--df-panel) 70%,transparent)}
+@media(max-width:370px){.df-basket-fields{grid-template-columns:1fr 1fr}.df-basket-fields label:first-child{grid-column:1/-1}.df-basket-compose .df-work-primary{padding-inline:.55rem}}
+@media(prefers-reduced-motion:reduce){.df-basket-advanced summary>svg:last-child{transition:none}}
+@media print{.df-workspace{position:static}.df-basket-aisle-count{color:black}.df-basket-checked :is(button,span){color:black}}
+
+/* Menu board: a week of small recipe cards, not a dashboard of empty metrics. */
+.df-week-summary{display:flex;gap:.85rem;align-items:center;flex-wrap:wrap;border-block:1px solid var(--df-edge);padding:.65rem .05rem;margin-block:.6rem 1rem}
+.df-week-summary>div{display:flex;gap:.45rem;align-items:baseline}
+.df-week-summary strong{font-family:'Diner Editorial',serif;font-size:1.45rem;color:var(--df-ink);white-space:nowrap}
+.df-week-summary>div span{font-size:.77rem;color:var(--df-muted)}
+.df-week-meter{display:flex;gap:3px;align-items:center;flex:1;min-width:72px;max-width:230px}
+.df-week-meter i{display:block;height:7px;min-width:2px;flex:1;border-radius:2px;background:color-mix(in srgb,var(--df-edge) 85%,transparent)}
+.df-week-meter i[data-filled]{background:var(--df-energy)}
+.df-week-summary .df-work-link{margin-left:auto;justify-content:flex-end;white-space:nowrap}
+.df-week-note{color:var(--df-muted);font-weight:500}
+.df-week-days button{display:grid;align-content:center;gap:1px;justify-items:center;min-width:0;background:var(--df-panel);color:var(--df-ink)}
+.df-week-days button small{font-size:.68rem;letter-spacing:0;color:var(--df-muted)}
+.df-week-days button[aria-current]{background:color-mix(in srgb,var(--df-energy) 11%,var(--df-panel));color:var(--df-ink)}
+.df-week-rail .df-week-card{border-color:var(--df-edge);background:var(--df-panel);box-shadow:none;border-radius:.5rem;padding:.75rem}
+.df-week-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:.45rem;padding-bottom:.6rem;margin-bottom:.7rem;border-bottom:1px solid var(--df-edge)}
+.df-week-card-head h3{font-family:'Diner Editorial',serif;font-size:1.2rem;line-height:1.18;letter-spacing:-.02em;color:var(--df-ink)}
+.df-week-card-head>span{color:var(--df-energy);font-size:.72rem;font-weight:750;white-space:nowrap}
+.df-meal-slot{border-color:var(--df-edge);background:color-mix(in srgb,var(--df-panel) 82%,var(--df-edge));min-height:92px}
+.df-meal-slot[data-assigned]{background:color-mix(in srgb,var(--df-energy) 6%,var(--df-panel));border-inline-start:3px solid var(--df-energy)}
+.df-meal-kind{display:flex;gap:.42rem;align-items:center;color:var(--df-muted);font-size:.72rem;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+.df-meal-kind svg{color:var(--df-energy)}
+.df-meal-assigned{line-height:1.26;overflow-wrap:anywhere;color:var(--df-ink)}
+.df-meal-assigned span{display:block;color:var(--df-energy);font-size:.68rem;margin-top:.18rem;font-weight:650}
+.df-week-insights{margin-top:2rem;border-top:1px solid var(--df-edge);padding-top:1.15rem}
+.df-week-insights-head h2{font-family:'Diner Editorial',serif;font-size:1.45rem;color:var(--df-ink);margin-bottom:1rem}
+@media(min-width:1280px){.df-week-rail .df-week-card{padding:.65rem}.df-week-card-head h3{font-size:1.06rem}.df-meal-assigned{font-size:.8rem}.df-meal-slot{min-height:108px;padding:.55rem}}
+@media(max-width:420px){.df-week-meter{min-width:50px}.df-week-summary{gap:.42rem}.df-week-summary>div{gap:.28rem}.df-week-summary strong{font-size:1.3rem}.df-week-summary .df-work-link{font-size:.76rem}.df-week-summary .df-work-link svg{display:none}}

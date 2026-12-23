@@ -37,21 +37,50 @@ const requestSignal = (signal?: AbortSignal) => signal
   ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
   : AbortSignal.timeout(20_000);
 
-// Initialize Google Token Client for OAuth 2.0 Popup Flow
-export function initGoogleTokenClient(clientId: string, callback: (token: string) => void) {
-  if (!(window as any).google?.accounts?.oauth2) {
-    throw new Error('Google Identity Services script not loaded.');
-  }
+export type DriveGrant = { token: string; expiresAt: number };
+export type DriveAuthFailure = 'denied' | 'popup' | 'scope' | 'invalid';
+export type DriveTokenClient = { requestAccessToken: (options?: { prompt?: string }) => void };
 
-  return (window as any).google.accounts.oauth2.initTokenClient({
+// Google Identity is loaded only after the user opens the optional Drive UI.
+// Tokens are memory-only, scope-checked and given an explicit expiry.
+export function initGoogleTokenClient(
+  clientId: string,
+  onGrant: (grant: DriveGrant) => void,
+  onFailure: (failure: DriveAuthFailure) => void,
+): DriveTokenClient {
+  if (!window.google?.accounts?.oauth2) throw new Error('Google Identity Services script not loaded.');
+  return window.google.accounts.oauth2.initTokenClient({
     client_id: clientId,
     scope: SCOPES,
-    callback: (response: any) => {
-      if (response && response.access_token) {
-        callback(response.access_token);
-      }
+    include_granted_scopes: false,
+    callback: response => {
+      if(response.error){onFailure('denied');return;}
+      if(typeof response.access_token !== 'string'||!response.access_token.trim()){onFailure('invalid');return;}
+      if(typeof response.scope!=='string'||!response.scope.split(/\s+/).includes(SCOPES)){onFailure('scope');return;}
+      const seconds=Number(response.expires_in);
+      if(!Number.isFinite(seconds)||seconds<=0){onFailure('invalid');return;}
+      const expiresAt=Date.now()+Math.max(1,Math.min(seconds,86400))*1000;
+      onGrant({token:response.access_token,expiresAt});
     },
+    error_callback: ()=>onFailure('popup'),
   });
+}
+
+export function driveGrantIsFresh(grant:DriveGrant|null, now=Date.now()){
+  return Boolean(grant&&grant.token&&Number.isFinite(grant.expiresAt)&&grant.expiresAt>now+5000);
+}
+
+export class DriveRequestError extends Error {
+  constructor(readonly status:number,message:string){
+    super(message);this.name='DriveRequestError';
+  }
+}
+
+function requireDriveSuccess(response:Response,message:string){
+ if(response.ok)return;
+ if(response.status===401)throw new DriveRequestError(401,'Google Drive session expired or was revoked. Reconnect to continue.');
+ if(response.status===403)throw new DriveRequestError(403,'Google Drive denied this request. Verify Drive permission and reconnect, or use the local backup file.');
+ throw new DriveRequestError(response.status,message);
 }
 
 const maxSize = 5 * 1024 * 1024;
@@ -68,7 +97,7 @@ async function findBackup(token: string, signal?: AbortSignal): Promise<string |
     pageSize: '1',
   }).toString();
   const response = await fetch(url, { headers: authHeaders(token), signal });
-  if (!response.ok) throw new Error('Unable to find your DinerForged backup in Drive.');
+  requireDriveSuccess(response,'Unable to find your DinerForged backup in Drive.');
   const data = await boundedJson(response, 32_000) as { files?: { id?: unknown }[] };
   if (!Array.isArray(data?.files)) throw new Error('Drive did not return a valid backup list.');
   const id = data.files[0]?.id;
@@ -101,7 +130,9 @@ export async function uploadBackupToDrive(appStateData: object, accessToken: str
     body,
     signal,
   });
-  if (!response.ok) throw new Error('Unable to save the DinerForged backup to Drive.');
+  requireDriveSuccess(response,'Unable to save the DinerForged backup to Drive.');
+  const result=await boundedJson(response,32_000) as {id?:unknown};
+  if(typeof result?.id!=='string'||!result.id||(fileId&&result.id!==fileId))throw new Error('Google Drive did not confirm the backup file. Check Drive before retrying.');
 }
 
 export async function downloadBackupFromDrive(accessToken: string, signal?: AbortSignal): Promise<unknown> {
@@ -112,7 +143,7 @@ export async function downloadBackupFromDrive(accessToken: string, signal?: Abor
     headers: authHeaders(accessToken),
     signal,
   });
-  if (!response.ok) throw new Error('Unable to download the DinerForged backup.');
+  requireDriveSuccess(response,'Unable to download the DinerForged backup.');
   try { return await boundedJson(response, maxSize); }
   catch (error) {
     if (error instanceof JsonSizeError) throw new Error('This backup is too large to restore.');

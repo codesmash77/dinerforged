@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { Recipe, WeeklyPlan, Technique, Utensil } from '../types';
 import { readCustomShoppingItems, type CustomShoppingItem } from '../utils/shoppingList';
 import { refreshPlannedRecipe } from '../utils/mealPlannerState';
+import { isPantryInventory, type PantryItem } from '../utils/pantryInventory';
 import { canEditKitchen, kitchenStorage } from '../utils/kitchenWriteGuard';
 
 function legacyGroceries() { try { return readCustomShoppingItems(window.localStorage); } catch { return []; } }
@@ -25,8 +26,12 @@ interface AppState {
   setMealPlanSlot: (day: keyof WeeklyPlan, mealType: 'breakfast' | 'lunch' | 'dinner', recipe?: Recipe) => void;
   clearWeeklyPlan: () => void;
 
+  pantryItems: PantryItem[];
+  setPantryItems: (items: PantryItem[]) => void;
+
   customShoppingItems: CustomShoppingItem[];
   addCustomShoppingItem: (item: CustomShoppingItem) => void;
+  addCustomShoppingItems: (items: CustomShoppingItem[]) => void;
   removeCustomShoppingItem: (id: string) => void;
 
   checkedShoppingItems: Record<string, boolean>;
@@ -111,8 +116,15 @@ export const useAppStore = create<AppState>()(
 
       // If an older persisted workspace is missing this field, use its separate
       // legacy grocery list. An explicit empty saved list never resurrects it.
+      pantryItems: [],
+      setPantryItems: items => { if (isPantryInventory(items)) write({ pantryItems: items }); },
       customShoppingItems: legacyGroceries(),
       addCustomShoppingItem: (item) => write((state) => ({ customShoppingItems: [item, ...state.customShoppingItems] })),
+      addCustomShoppingItems: (items) => write((state) => {
+        const seen=new Set(state.customShoppingItems.map(item=>item.id));
+        const fresh=items.filter(item=>item.id.startsWith('custom-')&&!seen.has(item.id)&&item.name.trim()&&(seen.add(item.id),true));
+        return state.customShoppingItems.length+fresh.length<=2000?{customShoppingItems:[...fresh,...state.customShoppingItems]}:{};
+      }),
       removeCustomShoppingItem: (id) => write((state) => ({ customShoppingItems: state.customShoppingItems.filter(item => item.id !== id) })),
 
       checkedShoppingItems: {},

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X, Play, Pause, RotateCcw, Grip, Timer, BellRing } from 'lucide-react';
-import { remainingAt, timerProgress } from '../../utils/kitchenTimer';
+import { remainingAt, timerProgress, readTimerSession, saveTimerSession } from '../../utils/kitchenTimer';
 
 import './kitchen-timer.css';
 
@@ -38,16 +38,18 @@ export const SmartKitchenAssistant: React.FC = () => {
   const overlayId = React.useId();
   const movesId = React.useId();
   const moveHelpId = React.useId();
-  const deadline = useRef<number | null>(null);
+  const [savedTimer]=useState(()=>{try{return readTimerSession(sessionStorage);}catch{return readTimerSession({getItem:()=>null});}});
+  const deadline = useRef<number | null>(savedTimer.deadline);
   const audio = useRef<AudioContext | null>(null);
   const drag = useRef<{ id: number; origin: Point; start: Point; latest: Point; bounds: Point; moved: boolean } | null>(null);
   const frame = useRef(0);
   const suppressClick = useRef(false);
-  const [timeLeft, setTimeLeft] = useState(300);
-  const [initialDuration, setInitialDuration] = useState(300);
-  const [isRunning, setIsRunning] = useState(false);
-  const [timerEngaged,setTimerEngaged]=useState(false);
-  const [timerLabel, setTimerLabel] = useState('General Cooking');
+  const [timeLeft, setTimeLeft] = useState(savedTimer.left);
+  const [initialDuration, setInitialDuration] = useState(savedTimer.initial);
+  const [isRunning, setIsRunning] = useState(savedTimer.deadline!==null);
+  const [timerEngaged,setTimerEngaged]=useState(savedTimer.engaged);
+  const [timerLabel, setTimerLabel] = useState(savedTimer.label);
+  useEffect(()=>{try{saveTimerSession(sessionStorage,{label:timerLabel,initial:initialDuration,left:timeLeft,deadline:deadline.current,engaged:timerEngaged});}catch{/* storage is optional */}},[timerLabel,initialDuration,timeLeft,timerEngaged,isRunning]);
 
   React.useLayoutEffect(() => {
     const area = areaRef.current;
@@ -189,10 +191,10 @@ export const SmartKitchenAssistant: React.FC = () => {
   const adjustTime = (amount: number) => {
     setTimerEngaged(true);
     if (deadline.current === null) {
-      setTimeLeft((prev) => Math.max(0, prev + amount));
+      setTimeLeft((prev) => Math.min(86400,Math.max(0, prev + amount)));
       return;
     }
-    deadline.current += amount * 1000;
+    deadline.current = Math.min(Date.now()+86400000,deadline.current+amount*1000);
     syncTimer();
   };
 
@@ -287,9 +289,10 @@ export const SmartKitchenAssistant: React.FC = () => {
             />
 
             <div className="relative z-10">
-              <div className="text-[11px] font-bold text-culinary-600 dark:text-culinary-400 uppercase tracking-wide">
-                {timerLabel}
-              </div>
+              <label className="block text-[11px] font-bold text-culinary-600 dark:text-culinary-400 uppercase tracking-wide">
+                <span className="sr-only">Kitchen timer name</span>
+                <input aria-label="Kitchen timer name" value={timerLabel} onChange={event=>setTimerLabel(event.target.value.slice(0,64))} onBlur={()=>setTimerLabel(label=>label.trim()||'General Cooking')} maxLength={64} className="max-w-full min-h-11 rounded-lg bg-transparent px-2 text-center text-sm font-bold text-culinary-600 dark:text-culinary-400 border border-transparent hover:border-slate-400 focus:border-culinary-400" />
+              </label>
               <div className="text-3xl font-mono font-extrabold text-slate-900 dark:text-white my-1">
                 {formatTime(timeLeft)}
               </div>

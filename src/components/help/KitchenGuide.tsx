@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, MoveRight } from 'lucide-react';
+import { BookOpen, MoveRight, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import './kitchen-guide.css';
 
@@ -21,30 +21,61 @@ const guide = [
     body:'Switch between light and dark in the header. If your browser offers installation, use Install DinerForged or its Add to Home Screen option. This browser keeps your workspace locally. Download a private JSON backup from Workspace backup without signing in. Google Drive is optional. Review the restore prompt before replacing local data.' },
 ] as const;
 
+const ROUTE_HINT_KEY='dinerforged-guide-routes:v2';
+const routeHint:Record<string,string>={
+ '/':'Find a dish or add your own recipe.',
+ '/planner':'Choose a meal slot to plan your week.',
+ '/shopping':'Tap groceries to check them off as you shop.',
+ '/explore':'Search global recipes while connected.',
+ '/techniques':'Find cooking methods and equipment care.',
+ '/favorites':'Your bookmarked recipes are saved here.',
+ '/ai-chef':'Ask for ideas or ingredient swaps.'
+};
 function wasDismissed() {
   try { return window.localStorage.getItem(GUIDE_KEY) === 'dismissed'; }
   catch { return false; }
 }
+function seenRoutes(){
+  try{
+    const saved=JSON.parse(window.localStorage.getItem(ROUTE_HINT_KEY)||'[]');
+    return new Set<string>(Array.isArray(saved)?saved.filter(path=>typeof path==='string'&&Object.hasOwn(routeHint,path)):[]);
+  }catch{return new Set<string>();}
+}
 
 export function KitchenGuideHint() {
-  const [hidden, setHidden] = useState(wasDismissed);
-  const { pathname } = useLocation();
-  const dismiss = (restoreFocus=false) => {
-    setHidden(true);
-    try { window.localStorage.setItem(GUIDE_KEY, 'dismissed'); } catch { /* Keep dismissal for this visit. */ }
-    if (restoreFocus) document.querySelector<HTMLElement>('main')?.focus({ preventScroll:true });
+  const { pathname }=useLocation();
+  const [hiddenAll]=useState(wasDismissed);
+  const seen=useRef(seenRoutes());
+  const previous=useRef(pathname);
+  const [visibleRoute,setVisibleRoute]=useState(()=>!hiddenAll&&routeHint[pathname]&&!seen.current.has(pathname)?pathname:null);
+  const mark=(path:string)=>{
+    if(!routeHint[path])return;
+    seen.current.add(path);
+    try{window.localStorage.setItem(ROUTE_HINT_KEY,JSON.stringify([...seen.current]));}catch{/* In-session dismissal remains available. */}
   };
-  if (hidden || pathname === '/help' || pathname === '/legal') return null;
+  useEffect(()=>{
+    if(hiddenAll)return;
+    if(previous.current===pathname){
+      if(visibleRoute===pathname)mark(pathname);
+      return;
+    }
+    previous.current=pathname;
+    const show=Boolean(routeHint[pathname]&&!seen.current.has(pathname));
+    setVisibleRoute(show?pathname:null);
+    if(show)mark(pathname);
+  },[pathname,hiddenAll]);
+  const dismiss=(restoreFocus=false)=>{
+    mark(pathname);setVisibleRoute(null);
+    if(restoreFocus)document.querySelector<HTMLElement>('main')?.focus({preventScroll:true});
+  };
+  if(hiddenAll||visibleRoute!==pathname||!routeHint[pathname])return null;
   return (
-    <aside className="df-guide-hint" aria-label="Kitchen help">
-      <BookOpen className="df-guide-icon" size={19} aria-hidden="true" />
-      <div>
-        <strong>New to the kitchen?</strong>
-        <span>Find your way around Recipes, Planner, Shopping, and the tools in between.</span>
-      </div>
+    <aside className="df-guide-hint df-guide-compact" aria-label="Kitchen help">
+      <BookOpen className="df-guide-icon" size={18} aria-hidden="true"/>
+      <p>{routeHint[pathname]}</p>
       <div className="df-guide-hint-actions">
-        <Link className="df-guide-link" to="/help" onClick={() => dismiss()}>Quick guide <MoveRight size={16} aria-hidden="true"/></Link>
-        <button type="button" onClick={() => dismiss(true)}>Dismiss hint</button>
+        <Link className="df-guide-link" aria-label="Quick guide" to="/help" onClick={()=>dismiss()}>Guide <MoveRight size={14} aria-hidden="true"/></Link>
+        <button type="button" aria-label="Dismiss hint" onClick={()=>dismiss(true)}><X size={17} aria-hidden="true"/></button>
       </div>
     </aside>
   );

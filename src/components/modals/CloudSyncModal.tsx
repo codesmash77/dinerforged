@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { Cloud, Upload, Download, CheckCircle2, AlertCircle, X, ShieldCheck } from 'lucide-react';
-import { initGoogleTokenClient, loadGoogleIdentity, uploadBackupToDrive, downloadBackupFromDrive } from '../../services/googleDriveSync';
+import { initGoogleTokenClient, loadGoogleIdentity, uploadBackupToDrive, downloadBackupFromDrive, driveGrantIsFresh, DriveRequestError, type DriveGrant, type DriveTokenClient } from '../../services/googleDriveSync';
 import { LegalModal } from './LegalModal';
 import { useAppStore } from '../../store/useAppStore';
 import { makeCloudSnapshot, replaceCloudWorkspace } from '../../utils/cloudBackup';
-import { restoreKitchenSnapshot } from '../../utils/kitchenWriteGuard';
+import { restoreKitchenSnapshot, flushKitchen } from '../../utils/kitchenWriteGuard';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -26,10 +26,12 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
     return () => { if (dialog.open) dialog.close(); };
   }, [isOpen]);
 
-  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [grant,setGrant] = useState<DriveGrant|null>(null);
+  const [authenticating,setAuthenticating]=useState(false);
+  const operation=useRef<AbortController|null>(null);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [tokenClient, setTokenClient] = useState<any>(null);
+  const [tokenClient, setTokenClient] = useState<DriveTokenClient|null>(null);
   const [activeLegalModal, setActiveLegalModal] = useState<'privacy' | 'terms' | null>(null);
 
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -38,16 +40,22 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
   const [driveOpen, setDriveOpen] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !driveOpen || accessToken || !clientId) return;
+    if (!isOpen || !driveOpen || driveGrantIsFresh(grant) || !clientId) return;
     let active = true;
     setTokenClient(null);
     setIdentityState('loading');
     void loadGoogleIdentity().then(() => {
       if (!active) return;
-      const client = initGoogleTokenClient(clientId, token => {
+      const client = initGoogleTokenClient(clientId, nextGrant => {
         if (!active) return;
-        setAccessToken(token);
-        setStatusMessage({ text: 'Connected to Google Drive successfully!', type: 'success' });
+        setAuthenticating(false);
+        setGrant(nextGrant);
+        setStatusMessage({ text: 'Google Drive connected for this session. Backup and restore are manual.', type: 'success' });
+      }, failure=>{
+        if(!active)return;
+        setAuthenticating(false);
+        const text=failure==='popup'?'Google Drive sign-in was closed or blocked. Allow the popup, then try again.':failure==='scope'?'Google did not grant Drive file access. Reconnect and accept the requested permission.':failure==='denied'?'Google Drive authorization was declined or unavailable. You can retry or use a local file.':'Google did not return a usable Drive session. Try reconnecting.';
+        setStatusMessage({text,type:'error'});
       });
       setTokenClient(client);
       setIdentityState('ready');
@@ -55,23 +63,32 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
       if (active) setIdentityState('failed');
     });
     return () => { active = false; };
-  }, [isOpen, driveOpen, accessToken, clientId, identityAttempt]);
+  }, [isOpen, driveOpen, grant, clientId, identityAttempt]);
+
+  useEffect(()=>{
+    if(!grant)return;
+    const timeout=window.setTimeout(()=>{setGrant(null);if(isOpen)setStatusMessage({text:'Google Drive session expired. Reconnect when you need to back up or restore.',type:'info'});},Math.max(0,grant.expiresAt-Date.now()-5000));
+    return()=>window.clearTimeout(timeout);
+  },[grant,isOpen]);
+  useEffect(()=>()=>{operation.current?.abort();},[]);
 
   if (!isOpen) return null;
 
   const dismiss = () => {
     setActiveLegalModal(null);
-    setIsLoading(false);
-    setDriveOpen(false);
+    operation.current?.abort();operation.current=null;
+    setIsLoading(false);setAuthenticating(false);
+    setDriveOpen(driveGrantIsFresh(grant));
     setStatusMessage(null);
     dialogRef.current?.close();
     onClose();
   };
 
   const handleAuthenticate = () => {
-    if (tokenClient) {
+    if (tokenClient&&!authenticating) {
+      setAuthenticating(true);setStatusMessage(null);
       try { tokenClient.requestAccessToken(); }
-      catch { setStatusMessage({ text: 'Could not open Google Drive. Check your browser settings and try again.', type: 'error' }); }
+      catch { setAuthenticating(false);setStatusMessage({ text: 'Could not open Google Drive. Check your browser popup settings and try again.', type: 'error' }); }
     } else {
       setStatusMessage({ text: 'Google API script still loading. Please try again in a moment.', type: 'error' });
     }
@@ -79,29 +96,38 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
 
   const handleBackup = async () => {
     const openDialog = dialogRef.current;
-    if (!accessToken || !openDialog?.open) return;
-    const active = () => openDialog.open && dialogRef.current === openDialog;
+    if(!openDialog?.open||operation.current)return;
+    if(!driveGrantIsFresh(grant)||!grant){setGrant(null);setStatusMessage({text:'Reconnect Google Drive to continue.',type:'info'});return;}
+    const controller=new AbortController();operation.current=controller;
+    const active = () => openDialog.open && dialogRef.current === openDialog && operation.current===controller;
     setIsLoading(true);
     setStatusMessage(null);
     try {
+      if(!await flushKitchen())throw new Error('Local storage could not confirm your data.');
+      if(!active())return;
       const snapshot = makeCloudSnapshot(useAppStore.getState());
-      await uploadBackupToDrive(snapshot, accessToken);
+      await uploadBackupToDrive(snapshot, grant.token, controller.signal);
       if (active()) setStatusMessage({ text: 'Your current workspace was backed up to Google Drive.', type: 'success' });
-    } catch {
-      if (active()) setStatusMessage({ text: 'Backup failed. Check your workspace and Drive connection, then try again.', type: 'error' });
+    } catch(error) {
+      if(active()){
+        if(error instanceof DriveRequestError && [401,403].includes(error.status))setGrant(null);
+        setStatusMessage({text:error instanceof DriveRequestError?error.message:'Backup could not be confirmed. Check your workspace and Drive connection before retrying.',type:'error'});
+      }
     } finally {
-      if (active()) setIsLoading(false);
+      if(active()){operation.current=null;setIsLoading(false);}
     }
   };
 
   const handleRestore = async () => {
     const openDialog = dialogRef.current;
-    if (!accessToken || !openDialog?.open) return;
-    const active = () => openDialog.open && dialogRef.current === openDialog;
+    if(!openDialog?.open||operation.current)return;
+    if(!driveGrantIsFresh(grant)||!grant){setGrant(null);setStatusMessage({text:'Reconnect Google Drive to continue.',type:'info'});return;}
+    const controller=new AbortController();operation.current=controller;
+    const active = () => openDialog.open && dialogRef.current === openDialog && operation.current===controller;
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const backup = await downloadBackupFromDrive(accessToken);
+      const backup = await downloadBackupFromDrive(grant.token,controller.signal);
       if (!active()) return;
       if (backup === null) {
         setStatusMessage({ text: 'No DinerForged backup was found in your Google Drive.', type: 'error' });
@@ -109,13 +135,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
       }
       await restoreInput(backup, active);
     } catch (error) {
+      if(active()&&error instanceof DriveRequestError&&[401,403].includes(error.status))setGrant(null);
       if (active()) setStatusMessage({
-        text: error instanceof Error && /^(This file|The backup contains|Local storage)/.test(error.message)
+        text: error instanceof DriveRequestError ? error.message : error instanceof Error && /^(This file|The backup contains|Local storage)/.test(error.message)
           ? error.message : 'Restore failed. Check your Drive connection and local storage, then try again.',
         type: 'error',
       });
     } finally {
-      if (active()) setIsLoading(false);
+      if(active()){operation.current=null;setIsLoading(false);}
     }
   };
 
@@ -123,7 +150,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
       const applied = await replaceCloudWorkspace(
         input,
         workspace => active() && window.confirm(
-          `Replace this browser’s current recipes, bookmarks, meal plan, grocery checks, techniques and utensils with this backup (${workspace.customRecipes.length} custom recipes)? Your current appearance setting will stay the same. Older backups without manual groceries leave those groceries as-is. This cannot be undone.`
+          `Replace this browser’s current recipes, bookmarks, meal plan, grocery checks, techniques and utensils with this backup (${workspace.customRecipes.length} custom recipes)? Your current appearance setting will stay the same. Older backups without manual groceries or pantry inventory leave those items as-is. This cannot be undone.`
         ),
         async workspace => {
           if (!active()) throw new Error('Restore canceled. No local data was changed.');
@@ -238,18 +265,18 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
               <p role="status" className="text-sm">Google Drive backup is not configured for this deployment. Your workspace remains in this browser.</p>
             ) : !driveOpen ? (
               <button type="button" onClick={() => setDriveOpen(true)} className="rounded-lg border border-slate-400 px-3 py-2.5 text-xs font-semibold">Load optional Google Drive controls</button>
-            ) : !accessToken ? (
+            ) : !grant ? (
               <button
                 type="button"
-                disabled={identityState === 'loading'}
+                disabled={identityState === 'loading'||authenticating}
                 onClick={identityState === 'failed' ? () => setIdentityAttempt(value => value + 1) : handleAuthenticate}
                 className="w-full flex items-center justify-center gap-2 rounded-xl bg-culinary-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-culinary-400 transition-colors shadow-lg"
               >
                 <Cloud className="h-4 w-4" />
-                <span>{identityState === 'loading' ? 'Loading Google Drive…' : identityState === 'failed' ? 'Retry Google Drive connection' : 'Connect Google Drive'}</span>
+                <span>{identityState === 'loading' ? 'Loading Google Drive…' : authenticating?'Waiting for Google sign-in…': identityState === 'failed' ? 'Retry Google Drive connection' : 'Connect Google Drive'}</span>
               </button>
             ) : (
-              <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <button
                   onClick={handleBackup}
                   disabled={isLoading}
@@ -267,6 +294,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
                   <Download className="h-4 w-4" />
                   <span>{isLoading ? 'Restoring...' : 'Restore Data'}</span>
                 </button>
+                <button type="button" disabled={isLoading} onClick={()=>{setGrant(null);setStatusMessage({text:'Drive session disconnected in this app. Your Drive files were not changed.',type:'info'});}} className="rounded-lg border border-slate-400 px-3 py-2 text-xs font-semibold sm:col-span-2">Disconnect this Drive session</button>
               </div>
             )}
 

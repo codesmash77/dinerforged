@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useId, useLayoutEffect
 import { X, ChevronLeft, ChevronRight, Mic, Play, Pause, RotateCcw, Volume2, AlertCircle } from 'lucide-react';
 import { Recipe, Ingredient } from '../../types';
 import { useRecipeVoice } from '../../hooks/useRecipeVoice';
+import { prepKey, readCookingPrep, saveCookingPrep } from '../../utils/cookingPrep';
 import { beginCookingTimer, cookingSeconds, readCookingTimer, saveCookingTimer, toggleCookingTimer } from '../../utils/cookingTimer';
 
 type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
@@ -40,6 +41,13 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
     return () => { if (dialog.open) dialog.close(); };
   }, []);
   const [currentStep, setCurrentStep] = useState(0);
+  const checklistKey=prepKey(recipe.id,servings,ingredients);
+  const [checkedIngredients,setCheckedIngredients]=useState<string[]>(()=>{try{return readCookingPrep(window.sessionStorage,checklistKey,ingredients.map(i=>i.id));}catch{return [];}});
+  const [checklistWarning,setChecklistWarning]=useState(false);
+  const changeChecklist=(next:string[])=>{
+    setCheckedIngredients(next);
+    try{setChecklistWarning(!saveCookingPrep(window.sessionStorage,checklistKey,next));}catch{setChecklistWarning(true);}
+  };
   const [voiceState, setVoiceState] = useState<VoiceState>('off');
   const [micError, setMicError] = useState<string | null>(null);
   const [timer, setTimer] = useState(() => readCookingTimer(recipe.id));
@@ -258,11 +266,13 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
         </p>
 
         <details className="mt-5 min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
-          <summary className="cursor-pointer py-1 text-sm font-semibold text-slate-100">Ingredients for {servings} {servings===1?'serving':'servings'}</summary>
+          <summary className="cursor-pointer py-1 text-sm font-semibold text-slate-100">Ingredients for {servings} {servings===1?'serving':'servings'} · {checkedIngredients.length}/{ingredients.length} ready</summary>
           {servings!==recipe.baseServings && <p className="mt-2 text-xs leading-relaxed text-slate-300">Ingredient amounts reflect your selected servings. Written step quantities and cooking times remain as originally specified; use your judgement and the scaled list.</p>}
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-300"><span>Check each ingredient as you prepare it.</span><button type="button" disabled={!checkedIngredients.length} onClick={()=>changeChecklist([])} className="min-h-11 rounded-lg px-3 font-semibold text-culinary-300 disabled:opacity-50">Reset checklist</button></div>
           <ul aria-label="Scaled cooking ingredients" className="mt-3 grid gap-2 sm:grid-cols-2">
-            {ingredients.map(ingredient=><li key={ingredient.id} className="flex min-w-0 justify-between gap-3 rounded-lg bg-slate-800/65 px-3 py-2 text-sm"><span className="min-w-0 break-words">{ingredient.name}</span><span className="shrink-0 font-semibold text-culinary-300">{ingredient.amount} {ingredient.unit}</span></li>)}
+            {ingredients.map(ingredient=><li key={ingredient.id} className="rounded-lg bg-slate-800/65"><label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm"><input type="checkbox" checked={checkedIngredients.includes(ingredient.id)} onChange={event=>changeChecklist(event.target.checked?[...checkedIngredients,ingredient.id]:checkedIngredients.filter(id=>id!==ingredient.id))} className="h-5 w-5 shrink-0 accent-emerald-400"/><span className={"min-w-0 flex-1 break-words "+(checkedIngredients.includes(ingredient.id)?"line-through text-slate-400":"")}>{ingredient.name}</span><span className="shrink-0 font-semibold text-culinary-300">{ingredient.amount} {ingredient.unit}</span></label></li>)}
           </ul>
+          {checklistWarning&&<p role="status" className="mt-2 text-xs text-slate-300">Checklist will remain available until you close this cooking view; this browser could not save it for reopening.</p>}
         </details>
 
         {/* Dynamic Timer Widget */}
@@ -305,7 +315,7 @@ export const HandsFreeCookingMode: React.FC<HandsFreeCookingModeProps> = ({ reci
           )}
         </div>
         {timerSeconds === 0 && <p role="status" className="mt-2 text-xs font-semibold text-culinary-300">Cooking timer complete.</p>}
-        <p className="mt-2 text-xs text-slate-400">This visual timer stays with this recipe while this tab is open. The floating Kitchen timer is separate.</p>
+        <p className="mt-2 text-xs text-slate-400">This visual timer stays with this recipe in this browser tab, including refresh. The floating Kitchen timer is separate.</p>
       </div>
 
       {/* Bottom Step Navigation */}

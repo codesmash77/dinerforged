@@ -2,19 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { structuredRecipe } from '../../../shared/structuredRecipe';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { Ingredient, IngredientCategory, MeasurementUnit } from '../../types';
+import { RecipeVoiceDictation } from './RecipeVoiceDictation';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+const MAX_CAMERA_BYTES = 15 * 1024 * 1024;
+const MAX_CAMERA_PIXELS = 40_000_000;
 const MAX_TEXT = 12_000;
 const MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 type Draft = {
   title: string;
   cuisine: string;
-  prepTime: number;
-  cookTime: number;
-  servings: number;
+  prepTime: number | '';
+  cookTime: number | '';
+  servings: number | '';
   difficulty: 'Easy' | 'Medium' | 'Hard';
   ingredients: Omit<Ingredient, 'id'>[];
   instructions: string[];
+  missing: string[];
+  coverImage?: string;
 };
 
 const object = (value: unknown): Record<string, unknown> | undefined =>
@@ -25,45 +30,55 @@ const boundedText = (value: unknown, max: number) =>
 const boundedNumber = (value: unknown, min: number, max: number): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : undefined;
 
-function parseDraft(payload: unknown, units: MeasurementUnit[], categories: IngredientCategory[]): Draft {
+function parseDraft(payload: unknown, units: MeasurementUnit[], categories: IngredientCategory[], partial = false): Draft {
   const recipe = object(object(payload)?.recipe);
-  const title = boundedText(recipe?.title, 160);
-  const steps = recipe?.instructions;
-  const items = recipe?.ingredients;
-  if (!recipe || !title || !Array.isArray(items) || items.length < 1 || items.length > 60 ||
-      !Array.isArray(steps) || steps.length < 1 || steps.length > 50) {
-    throw new Error('No complete recipe was returned. Try clearer input or enter the recipe manually.');
+  const title = boundedText(recipe?.title, 160) ?? '';
+  const steps = Array.isArray(recipe?.instructions) ? recipe.instructions : [];
+  const items = Array.isArray(recipe?.ingredients) ? recipe.ingredients : [];
+  if (!recipe || (!partial && (!title || !items.length || !steps.length)) || items.length > 60 || steps.length > 50) {
+    throw new Error('No usable recipe was returned. Try clearer input or enter the recipe manually.');
   }
+  const missing: string[] = [];
+  if (!title) missing.push('title');
   const instructions = steps.map(step => boundedText(step, 1_500));
   const ingredients = items.map(value => {
     const item = object(value);
     const name = boundedText(item?.name, 160);
-    const amount = boundedNumber(item?.amount, 0, 100_000);
-    if (!name || amount === undefined) throw new Error('Some ingredients could not be read. Try clearer input or enter the recipe manually.');
-    return {
-      name, amount,
-      unit: units.find(unit => unit === item?.unit) ?? 'unit',
-      category: categories.find(category => category === item?.category) ?? 'Other',
-    };
+    const amount = boundedNumber(item?.amount, 0.000001, 100_000);
+    if (!name || (!partial && amount === undefined)) throw new Error('Some ingredients could not be read. Try clearer input or enter the recipe manually.');
+    if (amount === undefined) missing.push('quantity for ' + name);
+    const unit = units.find(unit => unit === item?.unit);
+    if (!unit) missing.push('unit for ' + name);
+    return { name, amount: amount ?? '' as const, unit: unit ?? 'unit' as const,
+      category: categories.find(category => category === item?.category) ?? 'Other' as const };
   });
-  if (instructions.some(step => step === undefined)) {
-    throw new Error('Some steps could not be read. Try clearer input or enter the recipe manually.');
+  if (instructions.some(step => step === undefined)) throw new Error('Some steps could not be read. Try clearer input or enter the recipe manually.');
+  if (!ingredients.length) missing.push('ingredients');
+  if (!instructions.length) missing.push('instructions');
+  const prep = boundedNumber(recipe.prepTimeMinutes, 0, 2_880);
+  const cook = boundedNumber(recipe.cookTimeMinutes, 0, 2_880);
+  const servings = boundedNumber(recipe.baseServings, 1, 200);
+  if (prep === undefined) missing.push('prep time');
+  if (cook === undefined) missing.push('cook time');
+  if (servings === undefined) missing.push('servings');
+  const cuisine = boundedText(recipe.cuisine, 80) ?? '';
+  if (!cuisine) missing.push('cuisine');
+  if (!['Easy','Medium','Hard'].includes(String(recipe.difficulty))) missing.push('difficulty (review default)');
+  if (partial && !title && !ingredients.length && !instructions.length && prep === undefined && cook === undefined && servings === undefined) {
+    throw new Error('No recipe information was detected. Try a fuller transcript or enter it manually.');
   }
-  return {
-    title,
-    cuisine: boundedText(recipe.cuisine, 80) ?? 'International',
-    prepTime: Math.round(boundedNumber(recipe.prepTimeMinutes, 0, 2_880) ?? 15),
-    cookTime: Math.round(boundedNumber(recipe.cookTimeMinutes, 0, 2_880) ?? 20),
-    servings: Math.round(boundedNumber(recipe.baseServings, 1, 200) ?? 4),
+  return { title, cuisine,
+    prepTime: prep === undefined ? '' : Math.round(prep),
+    cookTime: cook === undefined ? '' : Math.round(cook),
+    servings: servings === undefined ? '' : Math.round(servings),
     difficulty: recipe.difficulty === 'Easy' || recipe.difficulty === 'Hard' ? recipe.difficulty : 'Medium',
-    ingredients,
-    instructions: instructions as string[],
-  };
+    ingredients, instructions: instructions as string[], missing };
 }
 
-async function photoDataUrl(file: File): Promise<string> {
-  if (!MIME_TYPES.includes(file.type) || file.size === 0 || file.size > MAX_PHOTO_BYTES) {
-    throw new Error('Choose a JPG, PNG, or WebP photo no larger than 3 MB.');
+async function photoDataUrl(file: File, dish = false): Promise<string> {
+  const max = dish ? MAX_CAMERA_BYTES : MAX_PHOTO_BYTES;
+  if (!MIME_TYPES.includes(file.type) || file.size === 0 || file.size > max) {
+    throw new Error(dish ? 'Choose a JPG, PNG, or WebP photo up to 15 MB.' : 'Choose a JPG, PNG, or WebP photo no larger than 3 MB.');
   }
   const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const jpeg = file.type === 'image/jpeg' && head[0] === 255 && head[1] === 216 && head[2] === 255;
@@ -71,6 +86,28 @@ async function photoDataUrl(file: File): Promise<string> {
   const webp = file.type === 'image/webp' && String.fromCharCode(...head.slice(0, 4)) === 'RIFF' &&
     String.fromCharCode(...head.slice(8, 12)) === 'WEBP';
   if (!jpeg && !png && !webp) throw new Error('This file does not match its photo type. Choose a valid JPG, PNG, or WebP.');
+  // Re-encode a camera photo locally before any network request to strip metadata.
+  // Keep recipe document photos unchanged for OCR legibility.
+  if (dish) {
+    let bitmap: ImageBitmap;
+    try { bitmap = await createImageBitmap(file); }
+    catch { throw new Error('Could not decode this dish photo. Choose another image.'); }
+    try {
+      const width = bitmap.width;
+      const height = bitmap.height;
+      if (!width || !height || width * height > MAX_CAMERA_PIXELS) throw new Error('This photo is too large to process safely.');
+      const scale = Math.min(1, 1280 / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not prepare photo for import.');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL('image/jpeg', 0.85);
+      if (encoded.length > 2_900_000) throw new Error('This photo remains too large. Try a smaller picture.');
+      return encoded;
+    } finally { bitmap.close(); }
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => typeof reader.result === 'string'
@@ -86,10 +123,13 @@ export function RecipeDraftImport({ apply, units, categories }: {
   categories: IngredientCategory[];
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [kind, setKind] = useState<'text' | 'photo'>('text');
+  const [kind, setKind] = useState<'text' | 'photo' | 'dish'>('text');
   const [rawText, setRawText] = useState('');
+  const [recording, setRecording] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
+  const [dishHint, setDishHint] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [reviewNote, setReviewNote] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
@@ -97,13 +137,13 @@ export function RecipeDraftImport({ apply, units, categories }: {
   useEffect(() => () => { const previous = active.current; active.current = null; previous?.abort(); }, []);
 
   async function request() {
-    if (active.current) return;
+    if (active.current || recording) return;
     const text = rawText.trim();
     if (kind === 'text' && text.length >= 20 && text.length <= MAX_TEXT) {
       const local = structuredRecipe(text);
       if (local) {
         setError('');
-        setDraft(parseDraft({ recipe: local }, units, categories));
+        setDraft(parseDraft({ recipe: local }, units, categories, true));
         return;
       }
     }
@@ -118,10 +158,10 @@ export function RecipeDraftImport({ apply, units, categories }: {
     setDraft(null);
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const body = kind === 'photo'
-        ? photo ? { imageBase64: await photoDataUrl(photo) } : undefined
+      const body = kind !== 'text'
+        ? photo ? { imageBase64: await photoDataUrl(photo, kind === 'dish'), ...(kind === 'dish' ? { intent: 'plated-dish', dishHint: dishHint.trim() } : {}) } : undefined
         : text.length >= 20 && text.length <= MAX_TEXT ? { rawText: text } : undefined;
-      if (!body) throw new Error(kind === 'photo' ? 'Choose a recipe photo first.' : 'Enter 20–12,000 characters of recipe text.');
+      if (!body) throw new Error(kind !== 'text' ? 'Choose a photo first.' : 'Enter 20–12,000 characters of recipe text.');
       const response = await fetch('/.netlify/functions/parse-recipe', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body), signal: controller.signal,
@@ -129,7 +169,12 @@ export function RecipeDraftImport({ apply, units, categories }: {
       if (response.status === 429) throw new Error('Recipe extraction is busy. Try again later or enter the recipe manually.');
       if (!response.ok) throw new Error('Recipe extraction is unavailable. You can still enter the recipe manually.');
       const data: unknown = await response.json().catch(() => undefined);
-      setDraft(parseDraft(data, units, categories));
+      if (kind === 'dish' && object(data)?.source !== 'estimated-dish') throw new Error('A dish estimate was not returned. Try again or start a manual recipe.');
+      if (active.current === controller) {
+        const next = parseDraft(data, units, categories, kind === 'text');
+        if (kind === 'dish' && 'imageBase64' in body && typeof body.imageBase64 === 'string') next.coverImage = body.imageBase64;
+        setDraft(next);
+      }
     } catch (reason) {
       if (!controller.signal.aborted || active.current === controller) {
         setError(controller.signal.aborted
@@ -152,32 +197,43 @@ export function RecipeDraftImport({ apply, units, categories }: {
         const previous = active.current;
         active.current = null;
         previous?.abort();
-        setPending(false); setError(''); setDraft(null); setRawText(''); setPhoto(null);
+        setPending(false); setRecording(false); setError(''); setDraft(null); setRawText(''); setPhoto(null); setDishHint('');
       }
       setExpanded(!expanded);
-    }}>Import from text or photo</button>
+    }}>Snap, Speak, Save · Import a recipe</button>
+    {reviewNote && <p role="status" className="mt-2 text-sm">{reviewNote}</p>}
     {expanded && <div className="mt-3 space-y-3">
-      <p className="text-sm">A title, measured ingredients and instructions can be read in this browser. Other text and photos are sent to the AI provider only when you choose Extract a draft. Review and edit the result before saving. Do not include personal information.</p>
+      <p className="text-sm">Read structured text locally, extract a written recipe photo, or create an estimated recipe inspired by a plated dish. Photos and unstructured text are sent to the free AI provider only when you request a draft. Review quantities and ingredients before saving; a dish photo cannot reveal the original recipe or allergens.</p>
       {!online && <p role="status" className="text-sm">Offline: structured text works here. Photos and free-form text need an internet connection.</p>}
       <fieldset disabled={pending} className="min-w-0 space-y-2">
         <legend className="text-sm font-semibold">Import source</legend>
         <div className="flex flex-wrap gap-3">
-          <label className="text-sm"><input type="radio" name="recipe-import-source" checked={kind === 'text'} onChange={() => { setKind('text'); setDraft(null); setError(''); }} /> Recipe text</label>
-          <label className="text-sm"><input type="radio" name="recipe-import-source" checked={kind === 'photo'} onChange={() => { setKind('photo'); setDraft(null); setError(''); }} /> Recipe photo</label>
+          <label className="text-sm"><input type="radio" name="recipe-import-source" disabled={recording} checked={kind === 'text'} onChange={() => { setKind('text'); setDraft(null); setError(''); }} /> Speak or paste a recipe</label>
+          <label className="text-sm"><input type="radio" name="recipe-import-source" disabled={recording} checked={kind === 'photo'} onChange={() => { setKind('photo'); setDraft(null); setError(''); setPhoto(null); }} /> Written recipe photo</label>
+          <label className="text-sm"><input type="radio" name="recipe-import-source" disabled={recording} checked={kind === 'dish'} onChange={() => { setKind('dish'); setDraft(null); setError(''); setPhoto(null); }} /> Finished dish</label>
         </div>
         {kind === 'text'
-          ? <label className="block text-sm">Recipe text to extract<textarea rows={4} maxLength={MAX_TEXT} value={rawText} onChange={event => { setRawText(event.target.value); setDraft(null); setError(''); }} className="mt-1 w-full rounded border border-slate-300 p-2 dark:bg-slate-800" /></label>
-          : <label className="block text-sm">Recipe photo to extract (JPG, PNG, WebP; up to 3 MB)<input type="file" accept={MIME_TYPES.join(',')} onChange={event => { setPhoto(event.target.files?.[0] ?? null); setDraft(null); setError(''); }} className="mt-1 block max-w-full" /></label>}
+          ? <RecipeVoiceDictation value={rawText} onChange={value => { setRawText(value); setDraft(null); setError(''); }} disabled={pending} maxLength={MAX_TEXT} onRecordingChange={setRecording} />
+          : <div className="space-y-2">
+              <label className="block text-sm">{kind === 'dish' ? 'Choose a plated dish photo (up to 15 MB)' : 'Recipe photo to extract (JPG, PNG, WebP; up to 3 MB)'}<input key={'choose-'+kind} type="file" accept={MIME_TYPES.join(',')} onChange={event => { setPhoto(event.target.files?.[0] ?? null); setDraft(null); setError(''); }} className="mt-1 block max-w-full" /></label>
+              {kind === 'dish' && <>
+                <label className="block text-sm">Take a dish photo<input type="file" accept={MIME_TYPES.join(',')} capture="environment" onChange={event => { setPhoto(event.target.files?.[0] ?? null); setDraft(null); setError(''); }} className="mt-1 block max-w-full" /></label>
+                <label className="block text-sm">Optional dish notes (what you know)<textarea maxLength={400} value={dishHint} onChange={e => { setDishHint(e.target.value); setDraft(null); setError(''); }} rows={2} className="mt-1 w-full rounded border border-slate-300 p-2 dark:bg-slate-800" /></label>
+                <p className="text-xs">The photo is resized on this device, stripping metadata. The captured photo can become your editable recipe cover. The recipe will be an estimate, not the original. Do not upload personal images.</p>
+              </>}
+              {photo && <p className="break-all text-xs" role="status">Selected: {photo.name}</p>}
+            </div>}
       </fieldset>
-      <button type="button" disabled={pending || (!online && kind === 'photo')} onClick={() => void request()} className="rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
-        {pending ? 'Extracting draft…' : 'Extract a draft'}
+      <button type="button" disabled={pending || recording || (!online && kind !== 'text')} onClick={() => void request()} className="rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
+        {pending ? 'Preparing draft…' : kind === 'dish' ? 'Generate estimated recipe' : 'Generate recipe draft'}
       </button>
       {pending && <p role="status" className="sr-only">Extracting recipe draft.</p>}
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
       {draft && <div role="status" className="space-y-2 border-t border-slate-300 pt-2 text-sm dark:border-slate-700">
-        <strong>{draft.title}</strong> · {draft.ingredients.length} ingredients · {draft.instructions.length} steps
-        <p>Use this draft replaces the recipe fields below without saving. Check quantities and steps.</p>
-        <button type="button" className="rounded border border-slate-400 px-3 py-2 font-semibold" onClick={() => { apply(draft); setDraft(null); setRawText(''); setPhoto(null); setExpanded(false); }}>
+        <strong>{draft.title || 'Untitled draft'}</strong> · {draft.ingredients.length} ingredients · {draft.instructions.length} steps
+        <p>{kind === 'dish' ? 'AI-estimated recipe: the dish photo does not reveal hidden ingredients or exact quantities. Check each ingredient and step, and never rely on it for allergen safety.' : 'Check the transcript, quantities and steps.'} Use this draft replaces the fields below without saving.</p>
+        {draft.missing.length > 0 && <p role="status">Not supplied or uncertain: {draft.missing.join(', ')}. Review these fields before saving.</p>}
+        <button type="button" className="rounded border border-slate-400 px-3 py-2 font-semibold" onClick={() => { setReviewNote((kind === 'dish' ? 'Estimated from a plated dish. Check all ingredients and use your own judgment. ' : 'Imported from the source. Review the filled fields. ') + (draft.missing.length ? 'Not supplied or uncertain: ' + draft.missing.join(', ') + '.' : '')); apply(draft); setDraft(null); setRawText(''); setPhoto(null); setDishHint(''); setExpanded(false); }}>
           Use this draft
         </button>
       </div>}

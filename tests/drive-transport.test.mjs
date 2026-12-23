@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const path=fileURLToPath(new URL('../src/services/googleDriveSync.ts',import.meta.url));
 const source=await build({ entryPoints:[path],bundle:true,write:false,platform:'node',format:'esm' });
-const { uploadBackupToDrive, downloadBackupFromDrive }=await import('data:text/javascript,'+encodeURIComponent(source.outputFiles[0].text));
+const { uploadBackupToDrive, downloadBackupFromDrive, initGoogleTokenClient, driveGrantIsFresh, DriveRequestError }=await import('data:text/javascript,'+encodeURIComponent(source.outputFiles[0].text));
 
 test('Drive uses multipart/related with the metadata followed by the JSON backup', async t => {
   const fetch=t.mock.method(globalThis,'fetch',async (input,settings) => {
@@ -32,7 +32,7 @@ test('Drive uses multipart/related with the metadata followed by the JSON backup
 
 test('Drive list failure never creates a duplicate backup; invalid JSON is not restored',async t=>{
   const fail=t.mock.method(globalThis,'fetch',async ()=>new Response('',{status:403}));
-  await assert.rejects(uploadBackupToDrive({ test:true },'fixture'),/Unable to find/);
+  await assert.rejects(uploadBackupToDrive({ test:true },'fixture'),/Google Drive denied/);
   assert.equal(fail.mock.callCount(),1);
 
   fail.mock.mockImplementation(async (url)=> new URL(url).pathname==='/drive/v3/files'
@@ -49,4 +49,32 @@ test('Drive stops reading a backup stream over the size limit even without Conte
     })));
   await assert.rejects(downloadBackupFromDrive('fixture'),/too large/);
   assert.equal(canceled,true);
+});
+
+test('OAuth callback reports denied, blocked popup, missing scope and invalid expiry without granting',t=>{
+  let config;
+  globalThis.window={google:{accounts:{oauth2:{initTokenClient(value){config=value;return {requestAccessToken(){}};}}}}};
+  try{
+    const grants=[],errors=[];
+    initGoogleTokenClient('fixture',grant=>grants.push(grant),failure=>errors.push(failure));
+    assert.equal(config.include_granted_scopes,false);
+    assert.equal(config.scope,'https://www.googleapis.com/auth/drive.file');
+    config.callback({error:'access_denied'});
+    config.error_callback({type:'popup_closed'});
+    config.callback({access_token:'fictional',scope:'unknown',expires_in:'3600'});
+    config.callback({access_token:'fictional',scope:config.scope,expires_in:'bad'});
+    assert.deepEqual(errors,['denied','popup','scope','invalid']);
+    assert.deepEqual(grants,[]);
+    config.callback({access_token:'fictional',scope:config.scope,expires_in:'3600'});
+    assert.equal(grants.length,1);
+    assert.equal(driveGrantIsFresh(grants[0]),true);
+    assert.equal(driveGrantIsFresh(grants[0],grants[0].expiresAt-5000),false);
+  }finally{delete globalThis.window;}
+});
+test('expired authorization and wrong upload identity cannot claim success',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',async()=>new Response('',{status:401}));
+  await assert.rejects(uploadBackupToDrive({test:true},'fictional'),error=>error instanceof DriveRequestError&&error.status===401);
+  assert.equal(fetch.mock.callCount(),1);
+  fetch.mock.mockImplementation(async url=>new URL(url).pathname==='/drive/v3/files'?Response.json({files:[{id:'existing'}]}):Response.json({id:'wrong'}));
+  await assert.rejects(uploadBackupToDrive({test:true},'fictional'),/did not confirm/);
 });

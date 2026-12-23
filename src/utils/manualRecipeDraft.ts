@@ -3,9 +3,9 @@ import type { Ingredient } from '../types';
 type ManualRecipeDraft = {
   title: string;
   cuisine: string;
-  prepTime: number;
-  cookTime: number;
-  baseServings: number;
+  prepTime: number | '';
+  cookTime: number | '';
+  baseServings: number | '';
   ingredients: Ingredient[];
   instructions: { text: string }[];
   imageUrl?: string;
@@ -16,10 +16,10 @@ type ManualRecipeDraft = {
 export function validateManualRecipeDraft(draft: ManualRecipeDraft): string | null {
   if (!draft.title.trim() || draft.title.trim().length > 300) return 'Enter a recipe title (up to 300 characters).';
   if (draft.cuisine.trim().length > 300) return 'Enter a cuisine up to 300 characters.';
-  if (![draft.prepTime, draft.cookTime].every(value => Number.isSafeInteger(value) && value >= 0)) {
+  if (![draft.prepTime, draft.cookTime].every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)) {
     return 'Prep and cook times must be whole, non-negative minutes.';
   }
-  if (!Number.isSafeInteger(draft.baseServings) || draft.baseServings < 1) {
+  if (typeof draft.baseServings !== 'number' || !Number.isSafeInteger(draft.baseServings) || draft.baseServings < 1) {
     return 'Enter at least one whole serving.';
   }
   if (!draft.ingredients.length || draft.ingredients.length > 400) return 'Add between one and 400 ingredients.';
