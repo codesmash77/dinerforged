@@ -36,7 +36,7 @@ export function LegalContent({ type, heading = 'h2' }: { type: LegalType; headin
           <div>
             <SectionHeading>3. Third-Party AI Services</SectionHeading>
             <p>
-              When utilizing optional AI features (such as the AI Chef or Recipe OCR parser), the online request forwards your question or recipe input to the configured OpenRouter service. Local Chef tips and structured text import do not use this service. If you choose Cloud reply or online recipe extraction, avoid including personal information. OpenRouter’s terms govern its processing.
+              When utilizing optional AI features (such as the AI Chef or Recipe OCR parser), the online request forwards your question or recipe input to the configured OpenRouter service. Local Chef tips, structured/clear spoken text parsing, and offline reference dish templates do not use this service. A local reference recipe is selected by you, not detected from the photo. If you choose Cloud reply or online recipe extraction, avoid including personal information. OpenRouter’s terms govern its processing.
             </p>
           </div>
         </>
