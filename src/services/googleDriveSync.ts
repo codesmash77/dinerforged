@@ -40,11 +40,11 @@ export function loadGoogleIdentity(): Promise<void> {
 
 const requestSignal = (signal?: AbortSignal) => {
   if(typeof AbortSignal.timeout==='function'&&(!signal||typeof AbortSignal.any==='function')){
-    return signal?AbortSignal.any([signal,AbortSignal.timeout(20_000)]):AbortSignal.timeout(20_000);
+    return signal?AbortSignal.any([signal,AbortSignal.timeout(60_000)]):AbortSignal.timeout(60_000);
   }
   const controller=new AbortController();
   if(signal?.aborted){controller.abort();return controller.signal;}
-  const timer=setTimeout(()=>controller.abort(),20_000);
+  const timer=setTimeout(()=>controller.abort(),60_000);
   signal?.addEventListener('abort',()=>{clearTimeout(timer);controller.abort();},{once:true});
   return controller.signal;
 };
@@ -82,17 +82,45 @@ export function driveGrantIsFresh(grant:DriveGrant|null, now=Date.now()){
   return Boolean(grant&&grant.token&&Number.isFinite(grant.expiresAt)&&grant.expiresAt>now+5000);
 }
 
+export type DriveFailure='authorization'|'permission'|'quota'|'rate'|'configuration'|'network'|'timeout'|'invalid-response'|'size'|'local'|'service';
 export class DriveRequestError extends Error {
-  constructor(readonly status:number,message:string){
+  constructor(readonly status:number,message:string,readonly kind:DriveFailure='service',readonly reconnect=false){
     super(message);this.name='DriveRequestError';
   }
 }
-
-function requireDriveSuccess(response:Response,message:string){
+const safeErrorReason=(value:unknown)=>{
+  if(!value||typeof value!=='object')return '';
+  const data=(value as {error?:{errors?:{reason?:unknown}[];status?:unknown}}).error;
+  const reason=data?.errors?.find(v=>typeof v?.reason==='string')?.reason;
+  return typeof reason==='string'?reason:'';
+};
+async function requireDriveSuccess(response:Response,operation:'find'|'upload'|'download'){
  if(response.ok)return;
- if(response.status===401)throw new DriveRequestError(401,'Google Drive session expired or was revoked. Reconnect to continue.');
- if(response.status===403)throw new DriveRequestError(403,'Google Drive denied this request. Verify Drive permission and reconnect, or use the local backup file.');
- throw new DriveRequestError(response.status,message);
+ let reason='';try{reason=safeErrorReason(await boundedJson(response,32_000));}catch{/* Never expose raw provider error text, identifiers or bodies. */}
+ const status=response.status;
+ if(status===401||['authError','invalidCredentials'].includes(reason))throw new DriveRequestError(status,'Google Drive session expired or was revoked. Reconnect to continue.','authorization',true);
+ if(['storageQuotaExceeded','teamDriveFileLimitExceeded','activeItemCreationLimitExceeded'].includes(reason))throw new DriveRequestError(status,'Google Drive storage or file limit is full. Free some space in Drive or download a local backup instead.','quota');
+ if(status===429||['rateLimitExceeded','userRateLimitExceeded','dailyLimitExceeded','sharingRateLimitExceeded','quotaExceeded'].includes(reason))throw new DriveRequestError(status,'Google Drive is temporarily limiting requests. Wait before trying again, or download a local backup now.','rate');
+ if(['accessNotConfigured','serviceDisabled','apiNotActivated','dailyLimitExceededUnreg'].includes(reason))throw new DriveRequestError(status,'Google Drive API is not enabled or configured for this app. Local backup still works; the app owner must check the Google Cloud project.','configuration');
+ if(['domainPolicy','appNotAuthorizedToFile','insufficientFilePermissions','cannotModifyInheritedTeamDrivePermission','downloadRestrictedForRevision'].includes(reason))throw new DriveRequestError(status,'Google Drive account or file permissions blocked this operation. Use an authorized account or a local backup; this app did not change the file.','permission');
+ if(status===403)throw new DriveRequestError(status,'Google Drive denied this request (HTTP 403). Reconnect with the requested file permission, or use a local backup.','permission',true);
+ if(status===404)throw new DriveRequestError(status,'The existing Drive backup is unavailable or was moved. Check Drive before retrying; no replacement file was created automatically.','permission');
+ if(status===400)throw new DriveRequestError(status,'Google Drive rejected the backup request (HTTP 400). Use a local backup and report this error to the app owner.','invalid-response');
+ if(status===413)throw new DriveRequestError(status,'Google Drive rejected this backup because it is too large. Download a local copy instead.','size');
+ if(status>=500)throw new DriveRequestError(status,'Google Drive is temporarily unavailable. Wait before retrying; use a local backup in the meantime.','service');
+ throw new DriveRequestError(status,'Google Drive could not '+(operation==='find'?'list':operation==='upload'?'save':'read')+' the backup (HTTP '+status+'). Use a local backup if this persists.','service');
+}
+async function driveFetch(url:URL|string,settings:RequestInit,operation:'find'|'upload'|'download'){
+ try{return await fetch(url,settings);}
+ catch{
+   const ending=operation==='upload'?' Drive may have received the upload; check the backup file before trying again.':' No backup was changed by this request.';
+   if(settings.signal?.aborted)throw new DriveRequestError(0,'Google Drive request timed out or was canceled.'+ending,'timeout');
+   throw new DriveRequestError(0,'Could not reach Google Drive. Check your internet connection, network restrictions or browser privacy settings.'+ending,'network');
+ }
+}
+async function readDriveJson(response:Response,max:number,operation:'list'|'upload'){
+ try{return await boundedJson(response,max);}
+ catch{throw new DriveRequestError(response.status,operation==='upload'?'Drive did not return a valid upload confirmation. Check the backup in Drive before retrying.':'Drive returned an unreadable backup list. No new file was created.','invalid-response');}
 }
 
 const maxSize = 5 * 1024 * 1024;
@@ -104,24 +132,31 @@ async function findBackup(token: string, signal?: AbortSignal): Promise<string |
   url.search = new URLSearchParams({
     q: `name='${BACKUP_FILENAME}' and mimeType='application/json' and trashed=false`,
     spaces: 'drive',
-    fields: 'files(id),nextPageToken',
+    fields: 'files(id),nextPageToken,incompleteSearch',
     orderBy: 'modifiedTime desc',
     pageSize: '1',
   }).toString();
-  const response = await fetch(url, { headers: authHeaders(token), signal });
-  requireDriveSuccess(response,'Unable to find your DinerForged backup in Drive.');
-  const data = await boundedJson(response, 32_000) as { files?: { id?: unknown }[] };
-  if (!Array.isArray(data?.files)) throw new Error('Drive did not return a valid backup list.');
-  const id = data.files[0]?.id;
-  if (data.files.length > 0 && (typeof id !== 'string' || !id)) {
-    throw new Error('Drive did not return a usable backup reference.');
+  // Drive may return an empty page while nextPageToken is populated.
+  // Never create a new file from an incomplete or ambiguous list.
+  const seen=new Set<string>();
+  for(let page=0;page<5;page++){
+    const response=await driveFetch(url,{headers:authHeaders(token),signal},'find');
+    await requireDriveSuccess(response,'find');
+    const data=await readDriveJson(response,32_000,'list') as {files?:{id?:unknown}[];nextPageToken?:unknown;incompleteSearch?:unknown};
+    if(data?.incompleteSearch===true||!Array.isArray(data?.files))throw new DriveRequestError(response.status,'Drive could not complete the backup search. No new file was created.','invalid-response');
+    const id=data.files[0]?.id;
+    if(data.files.length){if(typeof id!=='string'||!id||id.length>512)throw new DriveRequestError(response.status,'Drive returned an unusable backup reference. No new file was created.','invalid-response');return id;}
+    const next=data.nextPageToken;
+    if(next===undefined||next===null||next==='')return null;
+    if(typeof next!=='string'||next.length>4000||seen.has(next))break;
+    seen.add(next);url.searchParams.set('pageToken',next);
   }
-  return typeof id === 'string' ? id : null;
+  throw new DriveRequestError(0,'Drive backup search did not finish. No new file was created; retry later or use a local backup.','invalid-response');
 }
 
 export async function uploadBackupToDrive(appStateData: object, accessToken: string, signal?: AbortSignal) {
   const content = new Blob([JSON.stringify(appStateData)], { type: 'application/json' });
-  if (content.size > maxSize) throw new Error('This backup is too large for Drive upload.');
+  if (content.size > maxSize) throw new DriveRequestError(0,'This workspace exceeds the 5 MB Drive backup limit. Download a local backup and reduce large recipe cover images before retrying.','size');
 
   signal = requestSignal(signal);
   const fileId = await findBackup(accessToken, signal);
@@ -136,30 +171,30 @@ export async function uploadBackupToDrive(appStateData: object, accessToken: str
   ]);
   const endpoint = 'https://www.googleapis.com/upload/drive/v3/files' +
     (fileId ? '/' + encodeURIComponent(fileId) : '') + '?uploadType=multipart&fields=id';
-  const response = await fetch(endpoint, {
+  const response = await driveFetch(endpoint, {
     method: fileId ? 'PATCH' : 'POST',
     headers: { ...authHeaders(accessToken), 'Content-Type': 'multipart/related; boundary=' + boundary },
     body,
     signal,
-  });
-  requireDriveSuccess(response,'Unable to save the DinerForged backup to Drive.');
-  const result=await boundedJson(response,32_000) as {id?:unknown};
-  if(typeof result?.id!=='string'||!result.id||(fileId&&result.id!==fileId))throw new Error('Google Drive did not confirm the backup file. Check Drive before retrying.');
+  },'upload');
+  await requireDriveSuccess(response,'upload');
+  const result=await readDriveJson(response,32_000,'upload') as {id?:unknown};
+  if(typeof result?.id!=='string'||!result.id||(fileId&&result.id!==fileId))throw new DriveRequestError(response.status,'Google Drive did not confirm the backup file. Check Drive before retrying.','invalid-response');
 }
 
 export async function downloadBackupFromDrive(accessToken: string, signal?: AbortSignal): Promise<unknown> {
   signal = requestSignal(signal);
   const fileId = await findBackup(accessToken, signal);
   if (!fileId) return null;
-  const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', {
+  const response = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', {
     headers: authHeaders(accessToken),
     signal,
-  });
-  requireDriveSuccess(response,'Unable to download the DinerForged backup.');
+  },'download');
+  await requireDriveSuccess(response,'download');
   try { return await boundedJson(response, maxSize); }
   catch (error) {
-    if (error instanceof JsonSizeError) throw new Error('This backup is too large to restore.');
-    if (error instanceof SyntaxError || error instanceof TypeError) throw new Error('The DinerForged backup is not valid JSON.');
+    if (error instanceof JsonSizeError) throw new DriveRequestError(0,'This Drive backup is too large to restore safely.','size');
+    if (error instanceof SyntaxError || error instanceof TypeError) throw new DriveRequestError(0,'The DinerForged backup is not valid JSON. No local data was changed.','invalid-response');
     throw error;
   }
 }

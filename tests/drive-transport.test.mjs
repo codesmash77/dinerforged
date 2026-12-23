@@ -13,7 +13,7 @@ test('Drive uses multipart/related with the metadata followed by the JSON backup
     assert.equal(settings.headers.Authorization,'Bearer fixture');
     if(url.pathname==='/drive/v3/files'){
       assert.match(url.searchParams.get('q'),/name='dinerforged-backup.json'/);
-      assert.equal(url.searchParams.get('fields'),'files(id),nextPageToken');
+      assert.equal(url.searchParams.get('fields'),'files(id),nextPageToken,incompleteSearch');
       return Response.json({files:[{id:'existing'}]});
     }
     assert.equal(settings.method,'PATCH');
@@ -93,4 +93,31 @@ test('late GIS API registration resolves without requiring a retry click',async 
     await promise;
     assert.equal(removed,false);
   }finally{delete globalThis.document;delete globalThis.window;t.mock.timers.reset();}
+});
+
+test('Drive quota and configuration failures are actionable and do not discard a valid token',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json({error:{errors:[{reason:'storageQuotaExceeded'}],message:'private id hidden'}},{status:403}));
+ await assert.rejects(uploadBackupToDrive({fictional:true},'fixture'),e=>e instanceof DriveRequestError&&e.kind==='quota'&&!e.reconnect&&/storage or file limit/.test(e.message)&&!e.message.includes('private id'));
+ fetch.mock.mockImplementation(async()=>Response.json({error:{errors:[{reason:'accessNotConfigured'}]}},{status:403}));
+ await assert.rejects(uploadBackupToDrive({fictional:true},'fixture'),e=>e.kind==='configuration'&&!e.reconnect);
+ fetch.mock.mockImplementation(async()=>Response.json({error:{errors:[{reason:'userRateLimitExceeded'}]}},{status:403}));
+ await assert.rejects(uploadBackupToDrive({fictional:true},'fixture'),e=>e.kind==='rate'&&!e.reconnect);
+});
+test('incomplete or paginated Drive listing never creates a duplicate backup',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async(input,settings)=>{
+   const url=new URL(input);
+   if(url.pathname==='/drive/v3/files')return url.searchParams.get('pageToken')==='next'?Response.json({files:[{id:'found'}]}):Response.json({files:[],nextPageToken:'next'});
+   assert.equal(settings.method,'PATCH');assert.match(url.pathname,/found$/);return Response.json({id:'found'});
+ });
+ await uploadBackupToDrive({fictional:true},'fixture');
+ assert.equal(fetch.mock.callCount(),3);
+ fetch.mock.mockImplementation(async()=>Response.json({files:[],incompleteSearch:true}));
+ await assert.rejects(uploadBackupToDrive({fictional:true},'fixture'),/No new file was created/);
+});
+test('network/size/bad confirmation expose bounded recovery messages, not raw provider text',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async()=>{throw new TypeError('private browser trace')});
+ await assert.rejects(uploadBackupToDrive({fictional:true},'fixture'),e=>e.kind==='network'&&!e.message.includes('private'));
+ await assert.rejects(uploadBackupToDrive({text:'x'.repeat(6*1024*1024)},'fixture'),e=>e.kind==='size'&&/5 MB/.test(e.message));
+ fetch.mock.mockImplementation(async url=>new URL(url).pathname==='/drive/v3/files'?Response.json({files:[]}):new Response('not-json',{status:200}));
+ await assert.rejects(uploadBackupToDrive({fictional:true},'fixture'),e=>e.kind==='invalid-response'&&/confirmation/.test(e.message));
 });

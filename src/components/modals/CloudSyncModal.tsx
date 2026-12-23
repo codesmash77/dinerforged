@@ -3,7 +3,7 @@ import { Cloud, Upload, Download, CheckCircle2, AlertCircle, X, ShieldCheck } fr
 import { initGoogleTokenClient, loadGoogleIdentity, uploadBackupToDrive, downloadBackupFromDrive, driveGrantIsFresh, DriveRequestError, type DriveGrant, type DriveTokenClient } from '../../services/googleDriveSync';
 import { LegalModal } from './LegalModal';
 import { useAppStore } from '../../store/useAppStore';
-import { makeCloudSnapshot, replaceCloudWorkspace } from '../../utils/cloudBackup';
+import { makeCloudSnapshot, readCloudSnapshot, replaceCloudWorkspace } from '../../utils/cloudBackup';
 import { restoreKitchenSnapshot, flushKitchen } from '../../utils/kitchenWriteGuard';
 
 interface CloudSyncModalProps {
@@ -122,15 +122,16 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      if(!await flushKitchen())throw new Error('Local storage could not confirm your data.');
+      if(!await flushKitchen())throw new DriveRequestError(0,'Local storage could not confirm your data. Download a local backup for recovery before reloading; no Drive file was changed.','local');
       if(!active())return;
       const snapshot = makeCloudSnapshot(useAppStore.getState());
+      try{readCloudSnapshot(snapshot);}catch{throw new DriveRequestError(0,'This workspace has data that cannot be safely restored as a Drive backup. Download a local recovery file first; no Drive file was changed.','local');}
       await uploadBackupToDrive(snapshot, grant.token, controller.signal);
       if (active()) setStatusMessage({ text: 'Your current workspace was backed up to Google Drive.', type: 'success' });
     } catch(error) {
       if(active()){
-        if(error instanceof DriveRequestError && [401,403].includes(error.status))setGrant(null);
-        setStatusMessage({text:error instanceof DriveRequestError?error.message:'Backup could not be confirmed. Check your workspace and Drive connection before retrying.',type:'error'});
+        if(error instanceof DriveRequestError && error.reconnect)setGrant(null);
+        setStatusMessage({text:error instanceof DriveRequestError?error.message:'Backup could not be confirmed. Download a local recovery file and check whether Drive already received the backup before retrying.',type:'error'});
       }
     } finally {
       if(active()){operation.current=null;setIsLoading(false);}
@@ -154,7 +155,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ isOpen, onClose 
       }
       await restoreInput(backup, active);
     } catch (error) {
-      if(active()&&error instanceof DriveRequestError&&[401,403].includes(error.status))setGrant(null);
+      if(active()&&error instanceof DriveRequestError&&error.reconnect)setGrant(null);
       if (active()) setStatusMessage({
         text: error instanceof DriveRequestError ? error.message : error instanceof Error && /^(This file|The backup contains|Local storage)/.test(error.message)
           ? error.message : 'Restore failed. Check your Drive connection and local storage, then try again.',
