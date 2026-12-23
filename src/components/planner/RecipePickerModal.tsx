@@ -25,18 +25,22 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
   const customRecipes = useAppStore((state) => state.customRecipes);
   const deletedIds = useAppStore((state) => state.deletedRecipeIds);
   const [search, setSearch] = useState('');
+  const [selecting,setSelecting]=useState(false);
+  const [selectionError,setSelectionError]=useState(false);
+  const selectingRef=useRef(false);
 
   const dialogRef=useRef<HTMLDialogElement>(null);
   const titleId=useId();
   useLayoutEffect(()=>{
     if(!isOpen)return;
+    setSelectionError(false);
     const dialog=dialogRef.current;
     if(!dialog)return;
     if(!dialog.open)dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-planner-close]')?.focus();
     return()=>{if(dialog.open)dialog.close();};
   },[isOpen]);
-  const dismiss=()=>{dialogRef.current?.close();onClose();};
+  const dismiss=()=>{if(selectingRef.current)return;dialogRef.current?.close();onClose();};
   if (!isOpen) return null;
 
   const allRecipes = availableRecipes(customRecipes, seedRecipes, deletedIds);
@@ -58,7 +62,7 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
             </h2>
           </div>
           <button
-            type="button" aria-label="Close recipe picker" data-planner-close onClick={dismiss}
+            type="button" aria-label="Close recipe picker" data-planner-close onClick={dismiss} disabled={selecting}
             className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
@@ -77,6 +81,8 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
           />
         </div>
 
+        {selecting&&<p role="status" className="mb-2 text-sm">Saving this planned meal…</p>}
+        {selectionError&&<p role="alert" className="mb-2 text-sm">This meal was not confirmed saved. Your previous plan is protected.</p>}
         {/* Recipe Selection List */}
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
           {!filtered.length && <p role="status" className="p-3 text-sm">No recipes match your search.</p>}
@@ -84,8 +90,12 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
             <button
               type="button"
               key={recipe.id}
+              disabled={selecting||selectionError}
               onClick={async () => {
-                if(await onSelectRecipe(recipe)!==false)dismiss();
+                if(selectingRef.current||selectionError)return;selectingRef.current=true;setSelecting(true);
+                let saved=false;try{saved=await onSelectRecipe(recipe)!==false;}catch{/* keep dialog and report failure */}
+                finally{selectingRef.current=false;setSelecting(false);}
+                if(saved)dismiss();else setSelectionError(true);
               }}
               className="flex w-full items-center justify-between p-3 text-left rounded-xl border border-slate-100 bg-slate-50 hover:bg-culinary-50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
             >

@@ -1,6 +1,6 @@
 import { readView,writeView,validDay } from '../utils/kitchenViewSession';
 import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { Plus, Trash2, Dices, Recycle, ChevronLeft, ChevronRight, Sunrise, Sun, Moon, ShoppingBasket } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import './kitchen-workspaces.css';
@@ -18,7 +18,19 @@ const DAYS_LONG = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'
 const MEAL_ICON = { breakfast: Sunrise, lunch: Sun, dinner: Moon };
 
 export const MealPlannerPage: React.FC = () => {
-  const { weeklyPlan, setMealPlanSlot, clearWeeklyPlan } = useAppStore();
+  const { weeklyPlan:livePlan, setMealPlanSlot, clearWeeklyPlan } = useAppStore();
+  const [holdingPlan,setHoldingPlan]=useState<{plan:WeeklyPlan;failed:boolean}|null>(null);
+  const writeInProgress=useRef(false);
+  const weeklyPlan=holdingPlan?.plan??livePlan;
+  const guardedPlanEdit=async(action:()=>void)=>{
+    if(writeInProgress.current||holdingPlan)return false;
+    const before={plan:livePlan,failed:false};
+    if(!canEditKitchen()){setHoldingPlan({...before,failed:true});return false;}
+    writeInProgress.current=true;setHoldingPlan(before);
+    try{action();if(!await flushKitchen()){setHoldingPlan({...before,failed:true});return false;}setHoldingPlan(null);return true;}
+    catch{setHoldingPlan({...before,failed:true});return false;}
+    finally{writeInProgress.current=false;}
+  };
 
   const [activeSlot, setActiveSlot] = useState<{ day: keyof WeeklyPlan; meal: 'breakfast' | 'lunch' | 'dinner' } | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -26,9 +38,24 @@ export const MealPlannerPage: React.FC = () => {
   const [pantrySuggestion, setPantrySuggestion] = useState<Recipe | null>(null);
   const weekRef = useRef<HTMLDivElement>(null);
   const [visibleDay, setVisibleDay] = useState(()=>readView('planner-day',0,validDay));
-  useEffect(()=>{
-    const rail=weekRef.current,card=rail?.children.item(visibleDay) as HTMLElement|null;
-    if(rail&&card&&rail.scrollWidth>rail.clientWidth)rail.scrollLeft+=card.getBoundingClientRect().left-rail.getBoundingClientRect().left;
+  const visibleDayRef=useRef(visibleDay);
+  const railWidth=useRef(0);
+  const layoutAligning=useRef(false);
+  useLayoutEffect(()=>{
+    const rail=weekRef.current;if(!rail)return;
+    let frame=0;
+    // A desktop grid has no scroll offset. Re-align the preserved day when
+    // returning to a rail or when card widths change; do not reinterpret a
+    // browser's layout-induced scroll event as deliberate day navigation.
+    const align=()=>{
+      const width=rail.clientWidth;if(!width||width===railWidth.current)return;
+      railWidth.current=width;layoutAligning.current=true;
+      const card=rail.children.item(visibleDayRef.current) as HTMLElement|null;
+      if(card&&rail.scrollWidth>width+1)rail.scrollTo({left:rail.scrollLeft+card.getBoundingClientRect().left-rail.getBoundingClientRect().left,behavior:'instant'});
+      cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{layoutAligning.current=false;});
+    };
+    align();const observer=typeof ResizeObserver==='function'?new ResizeObserver(align):null;observer?.observe(rail);window.addEventListener('resize',align);
+    return()=>{observer?.disconnect();window.removeEventListener('resize',align);cancelAnimationFrame(frame);};
   },[]);
   useEffect(()=>{
     const rail=weekRef.current;if(!rail)return;
@@ -53,11 +80,11 @@ export const MealPlannerPage: React.FC = () => {
   };
   const syncDay = () => {
     const rail = weekRef.current;
-    if (!rail) return;
+    if (!rail||layoutAligning.current||rail.clientWidth!==railWidth.current||rail.scrollWidth<=rail.clientWidth+1) return;
     const left = rail.getBoundingClientRect().left;
     const cards = Array.from(rail.children);
     const nearest = cards.reduce((best, card, index) => Math.abs(card.getBoundingClientRect().left - left) < Math.abs(cards[best].getBoundingClientRect().left - left) ? index : best, 0);
-    setVisibleDay(nearest);writeView('planner-day',nearest);
+    visibleDayRef.current=nearest;setVisibleDay(nearest);writeView('planner-day',nearest);
   };
   const hasOpenSlot = DAYS.some(day => MEALS.some(meal => !weeklyPlan[day]?.[meal]));
   const hasMeals = DAYS.some(day => MEALS.some(meal => Boolean(weeklyPlan[day]?.[meal])));
@@ -67,10 +94,9 @@ export const MealPlannerPage: React.FC = () => {
   const mealsPlanned = dayCounts.reduce((sum,count)=>sum+count,0);
 
   const handleOpenPicker = async (day: keyof WeeklyPlan, meal: 'breakfast' | 'lunch' | 'dinner') => {
-    if(!canEditKitchen())return;
+    if(holdingPlan||!canEditKitchen())return;
     if (pantrySuggestion && !weeklyPlan[day]?.[meal]) {
-      setMealPlanSlot(day, meal, pantrySuggestion);
-      if(await flushKitchen())setPantrySuggestion(null);
+      if(await guardedPlanEdit(()=>setMealPlanSlot(day,meal,pantrySuggestion)))setPantrySuggestion(null);
       return;
     }
     setActiveSlot({ day, meal });
@@ -78,8 +104,7 @@ export const MealPlannerPage: React.FC = () => {
   };
 
   const handleAssignRecipe = async (recipe: Recipe) => {
-    if(!canEditKitchen())return false;
-    if(activeSlot){setMealPlanSlot(activeSlot.day,activeSlot.meal,recipe);return await flushKitchen();}
+    if(activeSlot){return await guardedPlanEdit(()=>setMealPlanSlot(activeSlot.day,activeSlot.meal,recipe));}
     return false;
   };
 
@@ -105,8 +130,8 @@ export const MealPlannerPage: React.FC = () => {
             <Dices className="h-4 w-4" /> Pantry Roulette
           </button>
           <button
-            disabled={!hasMeals}
-            onClick={() => {if(hasMeals && canEditKitchen() && window.confirm('Clear all planned meals? Your saved recipes and favorites will be kept.')) clearWeeklyPlan();}}
+            disabled={!hasMeals||!!holdingPlan}
+            onClick={() => {if(hasMeals && !holdingPlan && canEditKitchen() && window.confirm('Clear all planned meals? Your saved recipes and favorites will be kept.')) void guardedPlanEdit(clearWeeklyPlan);}}
             className="flex items-center gap-2 min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Trash2 className="h-4 w-4 text-red-400" /> Clear Plan
@@ -129,6 +154,7 @@ export const MealPlannerPage: React.FC = () => {
         <span className="df-week-meter" aria-hidden="true">{Array.from({length:21},(_,index)=><i key={index} data-filled={index<mealsPlanned||undefined}/>)}</span>
         <Link className="df-work-link" to="/shopping"><ShoppingBasket size={17} aria-hidden="true"/> Shopping</Link>
       </div>
+      {holdingPlan&&<p role={holdingPlan.failed?'alert':'status'} className="mb-3 text-sm">{holdingPlan.failed?'This meal-plan change was not confirmed saved. Your last confirmed plan is shown; reload after preserving other open work.':'Saving your meal plan…'}</p>}
       {/* 7-Day Grid */}
       <div className="df-week-pager mb-2 flex flex-wrap items-center justify-between gap-2 xl:hidden">
         <p className="text-sm font-semibold">Swipe your week <span className="df-week-note">or choose a day.</span></p>
@@ -155,12 +181,12 @@ export const MealPlannerPage: React.FC = () => {
 
                     {assigned ? (
                       <div className="mt-1 flex items-center justify-between">
-                        <button type="button" aria-label={`Change ${meal} on ${day}: ${assigned.title}`} onClick={()=>handleOpenPicker(day,meal)} className="df-meal-assigned text-left text-sm font-bold min-h-[44px] min-w-0 grow" title="Change planned meal">
+                        <button type="button" aria-label={`Change ${meal} on ${day}: ${assigned.title}`} onClick={()=>handleOpenPicker(day,meal)} disabled={!!holdingPlan} className="df-meal-assigned text-left text-sm font-bold min-h-[44px] min-w-0 grow" title="Change planned meal">
                           {assigned.title}<span>Change ↗</span>
                         </button>
                         <button
                           aria-label={`Remove ${meal} on ${day}`}
-                          onClick={() => setMealPlanSlot(day, meal, undefined)}
+                          onClick={() => void guardedPlanEdit(()=>setMealPlanSlot(day,meal,undefined))} disabled={!!holdingPlan}
                           className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center text-slate-400 hover:text-red-400 ml-1"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -169,7 +195,7 @@ export const MealPlannerPage: React.FC = () => {
                     ) : (
                       <button
                         aria-label={`Add ${meal} on ${day}`}
-                        onClick={() => handleOpenPicker(day, meal)}
+                        onClick={() => handleOpenPicker(day, meal)} disabled={!!holdingPlan}
                         className="mt-1 flex w-full items-center justify-center gap-1 min-h-[44px] rounded-lg border border-dashed border-slate-300 py-1.5 text-xs font-medium text-slate-500 hover:border-culinary-500 hover:text-culinary-600 dark:border-slate-700 dark:text-slate-400 transition-colors"
                       >
                         <Plus className="h-3 w-3" /> Add
