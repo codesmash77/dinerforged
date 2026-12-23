@@ -15,7 +15,7 @@ export function structuredRecipe(input: string) {
   const ingredientsAt = lines.findIndex(line => /^ingredients\s*:?$/i.test(line));
   const stepsAt = lines.findIndex(line => /^(instructions|method|directions|steps)\s*:?$/i.test(line));
   if (ingredientsAt !== 1 || stepsAt < 3 || stepsAt === lines.length - 1) return null;
-  const title = lines[0].replace(/^(?:#+\s+|recipe\s*:\s*)/i, '').trim();
+  const title = lines[0].replace(/^(?:#+\s+|recipe(?: title)?\s*(?:is|:)\s*)/i, '').trim();
   if (!title || title.length > 160) return null;
   const ingredients = [];
   for (const line of lines.slice(ingredientsAt + 1, stepsAt)) {
@@ -26,7 +26,7 @@ export function structuredRecipe(input: string) {
     const [first, ...rest] = match[5].split(/\s+/);
     const known = Object.hasOwn(units, first.toLowerCase());
     // Reject ranges, negative quantities, and adjacent numeric tokens.
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000 || !/^[\p{L}]/u.test(first)) return null;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000 || !/^[\p{L}]/u.test(first) || /^(?:to|or)$/i.test(first) || /^(?:to|or|[-–])\s*\d/i.test(rest.join(' '))) return null;
     const name = (known ? rest.join(' ') : match[5]).replace(/^of\s+/i,'').trim();
     if (!name || name.length > 160) return null;
     ingredients.push({ name, amount, unit: known ? units[first.toLowerCase()] : 'unit', category: 'Other' });

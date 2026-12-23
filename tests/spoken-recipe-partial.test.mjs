@@ -42,3 +42,29 @@ test('spoken section format retains explicit heading title and word servings',()
  const r=parse('Simple soup\nIngredients\none cup broth\nsome salt\nMakes four servings.\nInstructions\nSimmer gently.');
  assert.equal(r.title,'Simple soup');assert.equal(r.baseServings,4);assert.deepEqual(r.ingredients.map(i=>i.name),['broth','salt']);
 });
+
+test('punctuationless dictated title, explicit ingredient heading and simmer/serve boundaries are parsed',()=>{
+ const r=parse('recipe title is tomato soup ingredients two cups broth and three tomatoes then simmer gently for ten minutes finally serve warm');
+ assert.equal(r.title,'tomato soup');
+ assert.deepEqual(r.ingredients.map(({name,amount,unit})=>[name,amount,unit]),[['broth',2,'cup'],['tomatoes',3,'unit']]);
+ assert.deepEqual(r.instructions,['simmer gently for ten minutes','serve warm']);
+ assert.equal(r.cookTimeMinutes,null);
+});
+test('punctuationless with-clause does not absorb simmer instruction into ingredient name',()=>{
+ const r=parse('I make tomato soup with two cups of stock and three tomatoes then simmer gently');
+ assert.equal(r.title,'tomato soup');assert.deepEqual(r.ingredients.map(i=>i.name),['stock','tomatoes']);assert.deepEqual(r.instructions,['simmer gently']);
+});
+test('explicit title and compact measured ingredient tokens are preserved accurately',()=>{
+ const r=parse('Recipe title is tomato soup. Ingredients: 250g tomatoes, 100ml stock, some salt. Stir gently.');
+ assert.equal(r.title,'tomato soup');assert.deepEqual(r.ingredients.map(({name,amount,unit})=>[name,amount,unit]),[['tomatoes',250,'g'],['stock',100,'ml'],['salt',null,null]]);
+});
+test('compound numbers and counts over ten split correctly without fabricating exact ranges',()=>{
+ const r=parse('Recipe title is soup. Ingredients: one hundred and twenty grams tomatoes and twelve carrots and fifteen potatoes. Stir gently.');
+ assert.equal(r.title,'soup');assert.deepEqual(r.ingredients.map(({name,amount,unit})=>[name,amount,unit]),[['tomatoes',120,'g'],['carrots',12,'unit'],['potatoes',15,'unit']]);
+ const unknown=parse('Recipe title is soup. Ingredients: two to three tomatoes and some oil. Stir gently.');
+ assert.equal(unknown.ingredients[0].amount,null);
+});
+test('high-number ranges remain unknown rather than presenting an exact lower endpoint',()=>{
+ const r=parse('Recipe title is soup. Ingredients: twenty to thirty grams cheese and one cup broth. Stir gently.');
+ assert.equal(r.ingredients[0].amount,null);assert.equal(r.ingredients[1].amount,1);
+});

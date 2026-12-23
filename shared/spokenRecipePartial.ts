@@ -2,6 +2,7 @@
 // recipe signals; it does not generate recipes, guess quantities or fill gaps.
 const small:Record<string,number>={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19};
 const tens:Record<string,number>={twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const numberWords=Object.keys({...small,...tens}).join('|');
 const fractions:Record<string,number>={half:.5,'a half':.5,quarter:.25,'a quarter':.25,'one quarter':.25,'three quarters':.75,'one third':1/3,'two thirds':2/3};
 const unicode:Record<string,string>={'¼':'1/4','½':'1/2','¾':'3/4','⅓':'1/3','⅔':'2/3','⅛':'1/8'};
 const unitAliases:Record<string,string>={
@@ -12,8 +13,12 @@ const unitAliases:Record<string,string>={
  pinches:'pinch',pinch:'pinch',dashes:'dash',dash:'dash','fluid ounces':'fl oz','fluid ounce':'fl oz','fl oz':'fl oz',pints:'pt',pint:'pt',quarts:'qt',quart:'qt',gallons:'gal',gallon:'gal',
 };
 const unitsPattern=Object.keys(unitAliases).sort((a,b)=>b.length-a.length).map(k=>k.replace(/ /g,'\\s+')).join('|');
+const rangeRest=new RegExp('^(?:to|or|[-–])\\s*(?:\\d|(?:'+numberWords+')\\b)','i');
 const unitStart=new RegExp('^('+unitsPattern+')\\b','i');
+const compactUnit=new RegExp('^(\\d+(?:\\.\\d+)?|\\.\\d+)('+unitsPattern+')(?=\\s)','i');
 const knownVerb=/^(?:preheat|heat|whisk|mix|stir|chop|slice|dice|mince|crush|grate|peel|rinse|wash|drain|sear|fry|saute|sauté|bake|roast|boil|simmer|cook|steam|grill|add|pour|fold|combine|season|serve|plate|cool|rest|knead|roll|spread|blend|beat|melt|reduce|toast|marinate|cover|uncover|remove|transfer|place|put|let|set aside|bring)\b/i;
+const titleLead=/^(?:recipe(?: title)?\s*(?:is|:)|i(?:'m| am) making|i make|we(?:'re| are) making|let's make|this is a recipe for)\s+/i;
+const stepBoundary=new RegExp('\\s+(?=(?:then|next|finally|lastly)\\s*[,.:;-]?\\s+'+knownVerb.source.slice(1)+')','i');
 const stepLead=/^(?:(?:step\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*[:.)-]?|first|then|next|finally|lastly)\s*[,.:;-]?\s*)+/i;
 const correctionLead=/^(?:actually[, ]+(?:use\s+)?|correction[: ,]+|make that\s+|instead use\s+)/i;
 const metadataLead=/^(?:prep(?:aration)?\s+time|cook(?:ing)?\s+time|servings?|serves|makes|cuisine)\b/i;
@@ -66,8 +71,8 @@ function ingredient(text:string):PartialIngredient|null{
  if(/^(?:about|around|roughly|approximately|some|a little|a bit of|a handful of|as needed)\b/i.test(name)){
    name=name.replace(/^(?:some|a little(?: of)?|a bit of|a handful of)\s+/i,'');
  }else{
-   const q=quantity(name);
-   if(q&&q.amount>0&&q.rest&&!/^(?:to|or|[-–])\s*\d|^(?:to|or)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(q.rest)){
+   const q=quantity(name.replace(compactUnit,'$1 $2'));
+   if(q&&q.amount>0&&q.rest&&!rangeRest.test(q.rest)){
     amount=q.amount;name=q.rest;
     const u=name.match(unitStart);
     if(u){unit=unitAliases[normalize(u[1])]??null;name=name.slice(u[0].length).replace(/^\s+of\s+/i,'').trim();}
@@ -85,7 +90,20 @@ function splitIngredients(text:string){
  // Conjunctions only separate ingredients when the following piece includes an
  // explicit count, vague amount, or correction. Do not split "mac and cheese"
  // or "one and a half cups". Unresolved conjunctions stay visible for review.
- return text.split(/[,;\n]+|\s+and\s+(?=(?!a half\b|a quarter\b|half\b|one quarter\b|three quarters\b)(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|some\b|a (?!half\b|quarter\b)|an\b|actually\b))/i);
+ const numbers=numberWords;
+ const separator=new RegExp('\\s+and\\s+(?=(?!a half\\b|a quarter\\b|half\\b|one quarter\\b|three quarters\\b|one third\\b|two thirds\\b)(?:\\d|(?:'+numbers+')\\b|some\\b|a (?!half\\b|quarter\\b)|an\\b|actually\\b))','gi');
+ return text.split(/[,;\n]+/).flatMap(chunk=>{
+  const pieces:string[]=[];let start=0;separator.lastIndex=0;
+  for(const match of chunk.matchAll(separator)){
+   const i=match.index??0;
+   // Preserve compound spoken numerals, e.g. one hundred and twenty.
+   // The preceding quantity phrase has no measured ingredient yet.
+   const left=chunk.slice(start,i).trim();
+   if(/\b(?:hundred|thousand)$/i.test(left)&&quantity(left)?.rest==='')continue;
+   pieces.push(chunk.slice(start,i));start=i+match[0].length;
+  }
+  pieces.push(chunk.slice(start));return pieces;
+ });
 }
 function duration(input:string,kind:'prep'|'cook'){
  const label=kind==='prep'?'prep(?:aration)? time':'cook(?:ing)? time';
@@ -105,9 +123,16 @@ function servings(input:string){
 }
 export function spokenRecipePartial(input:string):SpokenPartial|null{
  if(typeof input!=='string'||input.trim().length<20||input.length>12000)return null;
- const segments=input.trim().split(/\r?\n+|(?<=[.!?;])\s+/).flatMap(part=>part.split(/\s+(?=(?:then|next|finally)\s+(?:whisk|mix|stir|chop|slice|cook|bake|add|pour|heat|serve|season)\b)/i)).map(v=>v.trim()).filter(Boolean);
+ const initial=input.trim().split(/\r?\n+|(?<=[.!?;])\s+/);
+ const segments=initial.flatMap(part=>{
+  // Dictation often has no punctuation. Split explicit ingredient heading
+  // only after an explicit title signal AND a clear ingredient quantity.
+  // Do not split an arbitrary phrase containing the word ingredients.
+  const heading=titleLead.test(part)?part.replace(/\s+(?=ingredients\s*(?:are|include)?\s*[:,-]?\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|some\b|a\b|an\b))/i,'\n'):part;
+  return heading.split('\n').flatMap(piece=>piece.split(stepBoundary));
+ }).map(v=>v.trim()).filter(Boolean);
  let title:string|null=null,cuisine:string|null=null,explicit=false,ingredientMode=false,stepMode=false,explicitStepSection=false;
- if(segments.length>1&&/^ingredients\b/i.test(segments[1])){const first=segments[0].replace(/^#+\s+|^recipe\s*:\s*/i,'').replace(/[.!?]+$/,'').trim();if(first&&first.length<=160&&!metadataLead.test(first)&&!knownVerb.test(first)&&!/^i\b/i.test(first)){title=first;explicit=true;}}
+ if(segments.length>1&&!titleLead.test(segments[0])&&/^ingredients\b/i.test(segments[1])){const first=segments[0].replace(/^#+\s+|^recipe\s*:\s*/i,'').replace(/[.!?]+$/,'').trim();if(first&&first.length<=160&&!metadataLead.test(first)&&!knownVerb.test(first)&&!/^i\b/i.test(first)){title=first;explicit=true;}}
  const ingredients:PartialIngredient[]=[],instructions:string[]=[];
  const add=(raw:string)=>{
   const correction=correctionLead.test(raw.trim());
