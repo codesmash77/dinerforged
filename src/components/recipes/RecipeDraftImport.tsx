@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { spokenRecipePartial } from '../../../shared/spokenRecipePartial';
 import { structuredRecipe } from '../../../shared/structuredRecipe';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { Ingredient, IngredientCategory, MeasurementUnit } from '../../types';
@@ -21,6 +22,7 @@ type Draft = {
   instructions: string[];
   missing: string[];
   coverImage?: string;
+  source?: 'local-rules'|'structured-local'|'online'|'estimated-dish';
 };
 
 const object = (value: unknown): Record<string, unknown> | undefined =>
@@ -135,6 +137,7 @@ export function RecipeDraftImport({ apply, units, categories }: {
     if(!raw)return null;
     const restoredDraft=parseDraft({recipe:{title:raw.title,cuisine:raw.cuisine,prepTimeMinutes:raw.prepTime,cookTimeMinutes:raw.cookTime,baseServings:raw.servings,difficulty:raw.difficulty,ingredients:raw.ingredients,instructions:raw.instructions}},units,categories,true);
     if(Array.isArray(raw.missing)&&raw.missing.every(v=>typeof v==='string'&&v.length<300))restoredDraft.missing=raw.missing.slice(0,100);
+    if(['local-rules','structured-local','online','estimated-dish'].includes(String(raw.source)))restoredDraft.source=raw.source as Draft['source'];
     return restoredDraft;
   }catch{return null;}});
   const [storageWarning,setStorageWarning]=useState(false);
@@ -147,31 +150,31 @@ export function RecipeDraftImport({ apply, units, categories }: {
     if(!rawText&&!dishHint&&!draft&&!reviewNote){clearSessionDraft('import:new');return;}
     // A generated or transcribed draft retains only reviewed text and fields;
     // a selected source photo and generated cover remain memory-only.
-    const textDraft=draft?{title:draft.title,cuisine:draft.cuisine,prepTime:draft.prepTime,cookTime:draft.cookTime,servings:draft.servings,difficulty:draft.difficulty,ingredients:draft.ingredients,instructions:draft.instructions,missing:draft.missing}:null;
+    const textDraft=draft?{title:draft.title,cuisine:draft.cuisine,prepTime:draft.prepTime,cookTime:draft.cookTime,servings:draft.servings,difficulty:draft.difficulty,ingredients:draft.ingredients,instructions:draft.instructions,missing:draft.missing,source:draft.source}:null;
     setStorageWarning(!writeSessionDraft('import:new',{kind,rawText,dishHint,draft:textDraft,reviewNote,expanded}));
   },[kind,rawText,dishHint,draft,reviewNote,expanded]);
   useEffect(() => () => { const previous = active.current; active.current = null; previous?.abort(); }, []);
 
-  async function request() {
+  async function request(forceCloud=false) {
     if (active.current || recording) return;
     const text = rawText.trim();
-    if (kind === 'text' && text.length >= 20 && text.length <= MAX_TEXT) {
-      const local = structuredRecipe(text);
-      if (local) {
-        setError('');
-        setDraft(parseDraft({ recipe: local }, units, categories, true));
-        return;
+    if (kind === 'text' && !forceCloud) {
+      const structured=text.length>=20&&text.length<=MAX_TEXT?structuredRecipe(text):null;
+      const local=structured??spokenRecipePartial(text);
+      if(local){
+        try{const next=parseDraft({recipe:local},units,categories,true);next.source=structured?'structured-local':'local-rules';setError('');setDraft(next);return;}
+        catch{/* preserve user transcript, show clear next step below */}
       }
-    }
-    if (!online) {
-      setError('Offline: include a title, an Ingredients heading with measured items, and an Instructions heading with steps.');
+      setError('No clear recipe fields found locally. Try saying “I make [dish] with [ingredients]. Then [step]”, or use headings. You can edit the text or choose Refine with online AI when connected.');
       return;
     }
+    if (!online) {setError('Offline: the local text parser still works. Online refinement and photo import require a connection.');return;}
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
     setError('');
-    setDraft(null);
+    const previousDraft=forceCloud?draft:null;
+    if(!previousDraft)setDraft(null);
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
       const body = kind !== 'text'
@@ -188,11 +191,13 @@ export function RecipeDraftImport({ apply, units, categories }: {
       if (kind === 'dish' && object(data)?.source !== 'estimated-dish') throw new Error('A dish estimate was not returned. Try again or start a manual recipe.');
       if (active.current === controller) {
         const next = parseDraft(data, units, categories, true);
+        next.source=kind==='dish'?'estimated-dish':'online';
         if (kind === 'dish' && 'imageBase64' in body && typeof body.imageBase64 === 'string') next.coverImage = body.imageBase64;
         setDraft(next);
       }
     } catch (reason) {
       if (!controller.signal.aborted || active.current === controller) {
+        if(previousDraft)setDraft(previousDraft);
         setError(controller.signal.aborted
           ? 'Recipe extraction timed out. Try again or enter the recipe manually.'
           : reason instanceof TypeError ? 'Could not reach recipe extraction. Enter the recipe manually or try again when online.'
@@ -213,17 +218,17 @@ export function RecipeDraftImport({ apply, units, categories }: {
         const previous = active.current;
         active.current = null;
         previous?.abort();
-        setPending(false); setRecording(false); setError(''); setDraft(null); setRawText(''); setPhoto(null); setDishHint('');
+        setPending(false); setRecording(false); setError('');
       }
       setExpanded(!expanded);
     }}>Snap, Speak, Save · Import a recipe</button>
     {restored&&(rawText||draft||dishHint)&&<p className="mt-2 text-xs">Resumed local import text. Source photos are not stored; choose one again if needed.</p>}
     {storageWarning&&<p role="status" className="mt-2 text-xs">This import could not be saved locally. Keep the editor open or use the draft before leaving.</p>}
-    {(rawText||draft||dishHint)&&<button type="button" className="mt-2 min-h-11 rounded border px-3 text-xs" onClick={()=>{if(window.confirm('Discard this unsaved import text?')){setRawText('');setDishHint('');setDraft(null);setReviewNote('');setPhoto(null);clearSessionDraft('import:new');}}}>Discard import draft</button>}
+    {(rawText||draft||dishHint)&&<button type="button" disabled={pending||recording} className="mt-2 min-h-11 rounded border px-3 text-xs disabled:opacity-50" onClick={()=>{if(window.confirm('Discard this unsaved import text?')){setRawText('');setDishHint('');setDraft(null);setReviewNote('');setPhoto(null);clearSessionDraft('import:new');}}}>Discard import draft</button>}
     {reviewNote && <p role="status"  className="mt-2 text-sm">{reviewNote}</p>}
     {expanded && <div className="mt-3 space-y-3">
-      <p className="text-sm">Read structured text locally, extract a written recipe photo, or create an estimated recipe inspired by a plated dish. Photos and unstructured text are sent to the free AI provider only when you request a draft. Review quantities and ingredients before saving; a dish photo cannot reveal the original recipe or allergens.</p>
-      {!online && <p role="status" className="text-sm">Offline: structured text works here. Photos and free-form text need an internet connection.</p>}
+      <p className="text-sm">Read structured or clearly spoken English recipe text locally using rules, not AI. Missing values remain blank. Online AI refinement and photo import are separate, explicit actions. Review quantities and ingredients before saving; a dish photo cannot reveal the original recipe or allergens.</p>
+      {!online && <p role="status" className="text-sm">Offline: the local text parser works here. Photo import and optional AI refinement need internet. Voice recognition availability depends on your browser.</p>}
       <fieldset disabled={pending} className="min-w-0 space-y-2">
         <legend className="text-sm font-semibold">Import source</legend>
         <div className="flex flex-wrap gap-3">
@@ -246,13 +251,14 @@ export function RecipeDraftImport({ apply, units, categories }: {
       <button type="button" disabled={pending || recording || (!online && kind !== 'text')} onClick={() => void request()} className="rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
         {pending ? 'Preparing draft…' : kind === 'dish' ? 'Generate estimated recipe' : 'Generate recipe draft'}
       </button>
-      {pending && <p role="status" className="sr-only">Extracting recipe draft.</p>}
+      {kind==='text'&&online&&<button type="button" disabled={pending||recording||rawText.trim().length<20} onClick={()=>void request(true)} className="ml-2 min-h-11 rounded border border-slate-400 px-3 py-2 text-sm font-semibold disabled:opacity-50">Refine with online AI</button>}
+      {pending && <><p role="status" className="sr-only">Extracting recipe draft.</p><button type="button" className="ml-2 min-h-11 rounded border px-3 text-xs" onClick={()=>{const current=active.current;active.current=null;current?.abort();setPending(false);setError('Online request canceled. Your local text and any existing draft are kept.');}}>Cancel online request</button></>}
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
       {draft && <div role="status" className="space-y-2 border-t border-slate-300 pt-2 text-sm dark:border-slate-700">
         <strong>{draft.title || 'Untitled draft'}</strong> · {draft.ingredients.length} ingredients · {draft.instructions.length} steps
-        <p>{kind === 'dish' ? 'AI-estimated recipe: the dish photo does not reveal hidden ingredients or exact quantities. Check each ingredient and step, and never rely on it for allergen safety.' : 'Check the transcript, quantities and steps.'} Use this draft replaces the fields below without saving.</p>
+        <p>{kind === 'dish' ? 'AI-estimated recipe: the dish photo does not reveal hidden ingredients or exact quantities. Check each ingredient and step, and never rely on it for allergen safety.' : draft.source==='local-rules'||draft.source==='structured-local'?'Local rule-based draft (not AI). Check the captured words, quantities and steps.':'Online AI draft. Check the transcript, quantities and steps.'} Use this draft replaces the fields below without saving.</p>
         {draft.missing.length > 0 && <p role="status">Not supplied or uncertain: {draft.missing.join(', ')}. Review these fields before saving.</p>}
-        <button type="button" className="rounded border border-slate-400 px-3 py-2 font-semibold" onClick={() => { setReviewNote((kind === 'dish' ? 'Estimated from a plated dish. Check all ingredients and use your own judgment. ' : 'Imported from the source. Review the filled fields. ') + (draft.missing.length ? 'Not supplied or uncertain: ' + draft.missing.join(', ') + '.' : '')); apply(draft); setDraft(null); setRawText(''); setPhoto(null); setDishHint(''); setExpanded(false); }}>
+        <button type="button" disabled={pending} className="rounded border border-slate-400 px-3 py-2 font-semibold disabled:opacity-50" onClick={() => { setReviewNote((kind === 'dish' ? 'Estimated from a plated dish. Check all ingredients and use your own judgment. ' : draft.source==='local-rules'||draft.source==='structured-local'?'Local rule-based draft (not AI). Review the captured fields. ':'Imported from the source. Review the filled fields. ') + (draft.missing.length ? 'Not supplied or uncertain: ' + draft.missing.join(', ') + '.' : '')); apply(draft); setDraft(null); setRawText(''); setPhoto(null); setDishHint(''); setExpanded(false); }}>
           Use this draft
         </button>
       </div>}
