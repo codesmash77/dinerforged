@@ -25,12 +25,17 @@ html.dark .df-atmosphere-art{opacity:.95;}
   .df-atmosphere-art{width:max(580px,100%);right:-82px;top:-1rem;opacity:.56;}
   html.dark .df-atmosphere-art{opacity:.77;}
 }
+/* Keep the original domain geometry alive beyond its entrance; three small
+   compositor-friendly layers, with the artwork paused when scrolled away. */
 @media (prefers-reduced-motion:no-preference){
-  .df-domain-turn{animation:df-domain-unseal 6.4s cubic-bezier(.22,.72,.29,1) both;}
-  .df-domain-embers{animation:df-domain-embers 7.2s ease-in-out 2;}
-  .df-domain-trace{animation:df-domain-trace 2.15s cubic-bezier(.16,.71,.26,1) .18s both;}
-  @keyframes df-domain-unseal{from{transform:rotate(-22deg) scale(.94);opacity:.45;}to{transform:none;opacity:1;}}
-  @keyframes df-domain-embers{0%,100%{transform:translate3d(0,0,0);opacity:.76;}50%{transform:translate3d(-7px,-4px,0);opacity:1;}}
-  @keyframes df-domain-trace{0%{transform:translate3d(-42px,13px,0) rotate(-15deg) scaleX(.26);opacity:0;}33%{opacity:.67;}100%{transform:rotate(-15deg) scaleX(1);opacity:0;}}
+  .df-domain-turn{animation:df-domain-orbit 27s linear infinite;}
+  .df-domain-embers{animation:df-domain-embers 6.8s ease-in-out infinite alternate;}
+  .df-domain-paper{animation:df-domain-paper 9.6s ease-in-out infinite alternate;transform-origin:793px 166px;}
+  .df-domain-trace{animation:df-domain-trace 8.4s cubic-bezier(.16,.71,.26,1) .18s infinite;}
+  .df-atmosphere[data-motion-visible="false"] :is(.df-domain-turn,.df-domain-embers,.df-domain-paper,.df-domain-trace){animation-play-state:paused;}
+  @keyframes df-domain-orbit{from{transform:rotate(-18deg);}to{transform:rotate(342deg);}}
+  @keyframes df-domain-embers{from{transform:translate3d(0,4px,0);opacity:.66;}to{transform:translate3d(-18px,-12px,0);opacity:1;}}
+  @keyframes df-domain-paper{from{transform:translate3d(0,4px,0) rotate(-1deg);opacity:.58;}to{transform:translate3d(0,-6px,0) rotate(1deg);opacity:.95;}}
+  @keyframes df-domain-trace{0%,20%{transform:translate3d(-42px,13px,0) rotate(-15deg) scaleX(.26);opacity:0;}33%{opacity:.67;}62%,100%{transform:rotate(-15deg) scaleX(1);opacity:0;}}
 }
 @media print{.df-atmosphere{display:none;}}

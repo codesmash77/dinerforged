@@ -7,8 +7,10 @@ import { RecipeCard } from '../components/recipes/RecipeCard';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
 import '../components/recipes/recipe-archive.css';
+import { useDecorativeVisibility } from '../hooks/useDecorativeVisibility';
 
 export const RecipesPage: React.FC = () => {
+  const hero=useDecorativeVisibility<HTMLElement>();
   const customRecipes = useAppStore((state) => state.customRecipes || []);
   const deletedRecipeIds = useAppStore((state) => state.deletedRecipeIds || []);
   const purgeAndResetStorage = useAppStore((state) => state.purgeAndResetStorage);
@@ -49,7 +51,7 @@ export const RecipesPage: React.FC = () => {
 
   return (
     <div className="df-archive mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <header className="df-archive-hero">
+      <header ref={hero} className="df-archive-hero">
         <svg className="df-archive-sigil" viewBox="0 0 240 240" fill="none" aria-hidden="true" focusable="false">
           <circle cx="120" cy="120" r="103" stroke="currentColor" strokeDasharray="2 5"/>
           <circle cx="120" cy="120" r="81" stroke="currentColor" strokeWidth="1.5"/>

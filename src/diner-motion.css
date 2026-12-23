@@ -73,14 +73,18 @@
 @keyframes df-overlay-settle { from { translate:0 7px; opacity:.68; } to { translate:0 0; opacity:1; } }
 @keyframes df-overlay-veil { from { opacity:0; } to { opacity:1; } }
 
-/* Static by default: no repeated redraws while someone reads or cooks. */
+/* Persistent motion belongs to the decorative instrument, not to reading or
+   cooking controls. Brand and colophon use small, transform-only loops. */
 #root main.df-route-main::after { animation:none; }
-.df-colophon .df-seal-orbit { animation:none; transition:transform 1000ms var(--df-move-out); }
-.df-colophon .df-seal-ember { animation:none; transition:opacity 440ms ease-out, transform 650ms var(--df-move-out); transform-origin:53px 15px; opacity:.55; }
-.df-colophon:is(:hover,:focus-within) .df-seal-orbit { transform:rotate(30deg); }
-.df-colophon:is(:hover,:focus-within) .df-seal-ember { transform:scale(1.18); opacity:1; }
-.df-header .df-mark-flare { animation:none; transition:opacity var(--df-move-slow) ease-out; opacity:.72; }
-.df-header .df-brand:is(:hover,:focus-visible) .df-mark-flare { opacity:1; }
+@media (prefers-reduced-motion:no-preference) {
+  .df-colophon .df-seal-orbit { animation:df-seal-turn 22s linear infinite; }
+  .df-colophon .df-seal-ember { animation:df-seal-glow 4s ease-in-out infinite alternate; transform-origin:53px 15px; }
+  .df-header .df-mark-flare { animation:df-brand-ember 4.2s ease-in-out infinite alternate; }
+  @keyframes df-brand-ember {
+    from { opacity:.66; transform:scale(.88); }
+    to { opacity:1; transform:scale(1.12); }
+  }
+}
 .df-recipe-card .df-recipe-media img { transition:transform var(--df-move-slow) var(--df-move-out); }
 @media (hover:hover) {
   .df-recipe-card:hover .df-recipe-media img { transform:scale(1.028); }
@@ -92,9 +96,12 @@
     animation:none !important;
     transition:none !important;
   }
-  .df-drawer[open],.df-colophon:is(:hover,:focus-within) .df-seal-ember { translate:none; transform:none; }
-  .df-colophon:is(:hover,:focus-within) .df-seal-orbit,.df-recipe-card:hover .df-recipe-media img { transform:none; }
+  .df-drawer[open],.df-colophon .df-seal-ember { translate:none; transform:none; }
+  .df-colophon .df-seal-orbit,.df-recipe-card:hover .df-recipe-media img { transform:none; }
 }
 
 /* Leave the Composer reachable above the dock on compact and landscape screens. */
 .df-chef-log{max-block-size:clamp(10rem,43dvh,31rem);overscroll-behavior:contain}
+@media(prefers-reduced-motion:no-preference){
+  .df-colophon[data-motion-visible="false"] :is(.df-seal-orbit,.df-seal-ember){animation-play-state:paused;}
+}

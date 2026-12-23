@@ -5,8 +5,10 @@ import { LegalModal } from '../modals/LegalModal';
 import { legalTitle, type LegalType } from '../modals/LegalContent';
 import './forge-colophon.css';
 import { DinerUpdatePanel } from '../pwa/DinerUpdatePanel';
+import { useDecorativeVisibility } from '../../hooks/useDecorativeVisibility';
 
 export function Footer() {
+  const motion=useDecorativeVisibility<HTMLElement>();
   const opener = useRef<HTMLAnchorElement | null>(null);
   const [policy, setPolicy] = useState<LegalType | null>(null);
 
@@ -18,7 +20,7 @@ export function Footer() {
   }
 
   return (
-    <footer className="df-colophon" aria-label="DinerForged information">
+    <footer ref={motion} className="df-colophon" aria-label="DinerForged information">
       <div className="df-colophon-inner">
         <div className="df-colophon-identity">
           <svg className="df-forge-seal" viewBox="0 0 64 64" aria-hidden="true">

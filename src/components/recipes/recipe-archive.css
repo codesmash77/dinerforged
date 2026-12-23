@@ -207,3 +207,14 @@
   .df-recipe-media img, .df-recipe-card button { transition:none; }
   .df-recipe-card:hover .df-recipe-media img { transform:none; }
 }
+
+/* The archive's original ink field continues moving without disturbing text
+   contrast or causing page layout changes. */
+@media(prefers-reduced-motion:no-preference){
+  .df-archive-hero::before{transform-origin:76% 50%;animation:df-archive-ink-drift 15s ease-in-out infinite alternate;}
+  .df-archive-sigil{animation:df-archive-sigil-orbit 26s linear infinite;}
+  .df-archive-hero[data-motion-visible="false"]::before,
+  .df-archive-hero[data-motion-visible="false"] .df-archive-sigil{animation-play-state:paused;}
+  @keyframes df-archive-ink-drift{from{transform:scale(1.01) rotate(-1.8deg);opacity:.65;}to{transform:scale(1.09) rotate(1.8deg);opacity:.9;}}
+  @keyframes df-archive-sigil-orbit{from{transform:translateY(-50%) rotate(-14deg);}to{transform:translateY(-50%) rotate(346deg);}}
+}

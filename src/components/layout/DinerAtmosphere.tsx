@@ -1,3 +1,4 @@
+import { useDecorativeVisibility } from '../../hooks/useDecorativeVisibility';
 import './diner-atmosphere.css';
 
 const sparks = [
@@ -7,8 +8,9 @@ const sparks = [
 ];
 
 export function DinerAtmosphere() {
+  const art=useDecorativeVisibility<HTMLDivElement>();
   return (
-    <div className="df-atmosphere" aria-hidden="true">
+    <div className="df-atmosphere" ref={art} aria-hidden="true">
       <svg viewBox="0 0 1080 390" className="df-atmosphere-art" focusable="false" fill="none">
         <defs>
           <radialGradient id="df-domain-haze">
