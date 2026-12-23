@@ -251,3 +251,12 @@
 .df-recipe-cook-note{font-size:.8rem;color:var(--ra-muted);line-height:1.35}
 @media(max-width:420px){.df-recipe-detail-meta{gap:.3rem .55rem;font-size:.72rem}.df-recipe-detail-meta span+span{padding-inline-start:.48rem}.df-recipe-cook-note{font-size:.72rem}.df-recipe-cook-dock{gap:.35rem}.df-recipe-cook-dock .df-archive-add{font-size:.78rem;padding-inline:.55rem}}
 @media(max-width:340px){.df-recipe-cook-dock{flex-wrap:wrap}.df-recipe-cook-dock .df-archive-add{margin-left:auto}.df-recipe-workbench .df-recipe-detail-title{font-size:1.48rem}}
+
+/* Larger offline archive: one intuitive horizontal chip rail on touch/narrow screens. */
+@media (max-width: 767px) {
+  .df-archive-filters { flex-wrap:nowrap; min-width:0; max-width:100%; overflow-x:auto; overflow-y:hidden; gap:.45rem; padding:.15rem .1rem .45rem; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:var(--ra-violet) transparent; }
+  .df-archive-filters button { flex:0 0 auto; min-height:44px; white-space:nowrap; scroll-snap-align:start; }
+  .df-archive-filters::-webkit-scrollbar { height:4px; }
+  .df-archive-filters::-webkit-scrollbar-thumb { background:var(--ra-violet); border-radius:999px; }
+}
+@media (pointer:coarse) { .df-archive-filters button { min-height:44px; } }

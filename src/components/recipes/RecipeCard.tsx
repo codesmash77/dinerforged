@@ -74,6 +74,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
             {recipe.cuisine}
           </span>
+          {recipe.id.startsWith('reference-')&&!recipe.isCustom&&<span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-semibold text-white">Reference</span>}
           {recipe.isCustom && (
             <span className="flex items-center gap-1 rounded-full bg-culinary-500 px-2.5 py-1 text-xs font-semibold text-slate-950">
               <ChefHat className="h-3 w-3" /> Custom

@@ -1,4 +1,5 @@
 import { Recipe } from '../types';
+import { referenceDishTemplates } from './referenceDishTemplates';
 
 export const recipes: Recipe[] = [
   {
@@ -211,4 +212,13 @@ export const recipes: Recipe[] = [
     tags: ['Greek', 'Casserole', 'Lamb'],
     isCustom: false,
   },
+  ...referenceDishTemplates.map((template):Recipe=>({
+    id:'reference-'+template.id,title:template.title,cuisine:template.cuisine,
+    originStory:'Offline reference recipe for home cooking. Adjust the ingredients and quantities to your own version.',
+    culturalContext:'A practical starting recipe, not a verified historical account or an identified photographed dish.',funFact:'',
+    prepTimeMinutes:template.prepTimeMinutes,cookTimeMinutes:template.cookTimeMinutes,baseServings:template.baseServings,difficulty:template.difficulty,
+    ingredients:template.ingredients.map((ingredient,i)=>({...ingredient,id:`reference-${template.id}-ingredient-${i}`})),
+    instructions:template.instructions.map((text,i)=>({id:`reference-${template.id}-step-${i}`,stepNumber:i+1,text})),
+    imageUrl:`/reference-covers/${template.id}.svg`,tags:['Offline reference',template.cuisine],isCustom:false,
+  })),
 ];

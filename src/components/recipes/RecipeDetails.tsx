@@ -63,6 +63,7 @@ export function RecipeDetails({ recipe, onClose }: { recipe: Recipe; onClose: ()
               <div>
                 <span className="df-recipe-detail-kicker">{recipe.cuisine}</span>
                 <h2 id={recipeTitleId} className="df-recipe-detail-title">{recipe.title}</h2>
+                {recipe.id.startsWith('reference-')&&!recipe.isCustom&&<p className="mt-2 text-xs">Offline reference recipe · standard starting quantities, not information inferred from a photo. Check ingredients for your needs and allergens.</p>}
                 <div className="df-recipe-detail-meta"><span><Clock3 size={16} aria-hidden="true"/>{Math.max(0,recipe.prepTimeMinutes||0)+Math.max(0,recipe.cookTimeMinutes||0)} min</span><span>{recipe.difficulty}</span><span>{recipe.ingredients?.length||0} ingredients</span></div>
               </div>
               <button type="button" aria-label="Close recipe" data-recipe-close onClick={dismissRecipe} className="df-recipe-close">

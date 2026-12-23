@@ -1,8 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Search, Plus, RotateCcw } from 'lucide-react';
 import { recipes as seedRecipes } from '../data/recipes';
 import { Recipe } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import { availableRecipes } from '../utils/mealPlannerState';
 import { RecipeCard } from '../components/recipes/RecipeCard';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
@@ -19,6 +20,23 @@ export const RecipesPage: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState(()=>readView('recipe-search','',validString));
   const [selectedCuisine, setSelectedCuisine] = useState(()=>readView('recipe-cuisine','All',validString));
+  const filterRail=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const rail=filterRail.current;if(!rail)return;
+    const wheel=(event:WheelEvent)=>{
+      if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
+      const max=rail.scrollWidth-rail.clientWidth;if(max<2)return;
+      const amount=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?rail.clientWidth:1);
+      const next=Math.max(0,Math.min(max,rail.scrollLeft+amount));if(Math.abs(next-rail.scrollLeft)<1)return;
+      event.preventDefault();rail.scrollLeft=next;
+    };
+    rail.addEventListener('wheel',wheel,{passive:false});return()=>rail.removeEventListener('wheel',wheel);
+  },[]);
+  useEffect(()=>{
+    const rail=filterRail.current;if(!rail)return;
+    const align=()=>{const selected=rail.querySelector<HTMLElement>('[aria-pressed=true]');if(!selected||rail.scrollWidth<=rail.clientWidth+1)return;const r=rail.getBoundingClientRect(),s=selected.getBoundingClientRect();if(s.left<r.left)rail.scrollLeft+=s.left-r.left;else if(s.right>r.right)rail.scrollLeft+=s.right-r.right;};
+    align();const observer=typeof ResizeObserver==='function'?new ResizeObserver(align):null;observer?.observe(rail);return()=>observer?.disconnect();
+  },[selectedCuisine]);
   useEffect(()=>writeView('recipe-search',searchQuery.slice(0,200)),[searchQuery]);
   useEffect(()=>writeView('recipe-cuisine',selectedCuisine),[selectedCuisine]);
 
@@ -27,13 +45,12 @@ export const RecipesPage: React.FC = () => {
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
   // Combine seed and custom recipes, filtering out deleted ones
   const allRecipes = useMemo(() => {
-    const combined = [...customRecipes, ...seedRecipes];
-    return combined.filter((recipe) => !deletedRecipeIds.includes(recipe.id));
+    return availableRecipes(customRecipes,seedRecipes,deletedRecipeIds);
   }, [customRecipes, deletedRecipeIds]);
 
   const cuisines = useMemo(() => {
     const list = Array.from(new Set(allRecipes.map((r) => r.cuisine).filter(Boolean)));
-    return ['All', 'Custom', ...list];
+    return ['All', 'Reference', 'Custom', ...list];
   }, [allRecipes]);
 
   useEffect(()=>{if(!cuisines.includes(selectedCuisine))setSelectedCuisine('All');},[cuisines,selectedCuisine]);
@@ -46,6 +63,8 @@ export const RecipesPage: React.FC = () => {
       const matchesCuisine =
         selectedCuisine === 'All'
           ? true
+          : selectedCuisine === 'Reference'
+          ? !recipe.isCustom&&recipe.id.startsWith('reference-')
           : selectedCuisine === 'Custom'
           ? recipe.isCustom
           : recipe.cuisine === selectedCuisine;
@@ -68,7 +87,7 @@ export const RecipesPage: React.FC = () => {
         <div>
           <p className="df-archive-kicker"><span aria-hidden="true"/> The kitchen archive <span> / 01</span></p>
           <h1>World Recipes <em>&amp; Custom Library</em></h1>
-          <p className="df-archive-intro">Cook something worth remembering. Explore global dishes, adjust the yield, or add a recipe of your own.</p>
+          <p className="df-archive-intro">Cook something worth remembering. Explore global dishes and offline reference recipes, adjust the yield, or add a recipe of your own.</p>
         </div>
         <button type="button" onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }} className="df-archive-add">
           <Plus aria-hidden="true" className="h-4 w-4" /> Create Custom Recipe{!isCustomModalOpen&&(readSessionDraft('manual:new',isManualSession)||readSessionDraft('import:new',isImportSession))&&<span aria-hidden="true" className="text-xs"> · resume local draft</span>}
@@ -81,7 +100,7 @@ export const RecipesPage: React.FC = () => {
           <span className="sr-only">Search recipes or ingredients</span>
           <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search recipes or ingredients"/>
         </label>
-        <div className="df-archive-filters" role="group" aria-label="Filter by cuisine">
+        <div ref={filterRail} className="df-archive-filters" role="group" aria-label="Filter by cuisine">
           {cuisines.map((c) => (
             <button type="button" key={c} aria-pressed={selectedCuisine === c} onClick={() => setSelectedCuisine(c)}>{c}</button>
           ))}
