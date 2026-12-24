@@ -31,7 +31,6 @@ export function Footer() {
             <circle className="df-seal-ember" cx="53" cy="15" r="2" fill="currentColor" />
           </svg>
           <div>
-            <span className="df-colophon-kicker">The kitchen, after hours</span>
             <p className="df-colophon-wordmark">DinerForged</p>
             <p className="df-colophon-note">Plan the meal. Keep the good recipes.</p>
           </div>
@@ -40,18 +39,20 @@ export function Footer() {
           <nav className="df-colophon-legal" aria-label="Help and site policies">
             <Link to="/help">Help</Link>
             {(['privacy', 'terms'] as const).map(type => (
-              <Link key={type} to={`/legal?type=${type}`} aria-haspopup="dialog" onClick={event => openPolicy(event, type)}>
-                {legalTitle[type]}
+              <Link key={type} to={`/legal?type=${type}`} aria-label={legalTitle[type]} aria-haspopup="dialog" onClick={event => openPolicy(event, type)}>
+                <span>{type === 'privacy' ? 'Privacy' : 'Terms'}</span>
               </Link>
             ))}
           </nav>
-          <DinerUpdatePanel />
-          <p className="df-colophon-credit">
-            <span>© {new Date().getFullYear()}</span>
-            <a href="https://github.com/codesmash77" target="_blank" rel="noopener noreferrer">
-              <Github size={15} aria-hidden="true" /> codesmash77
-            </a>
-          </p>
+          <div className="df-colophon-service">
+            <p className="df-colophon-credit">
+              <span>© {new Date().getFullYear()}</span>
+              <a href="https://github.com/codesmash77" target="_blank" rel="noopener noreferrer">
+                <Github size={15} aria-hidden="true" /> codesmash77
+              </a>
+            </p>
+            <DinerUpdatePanel />
+          </div>
         </div>
       </div>
       {policy && <LegalModal type={policy} returnFocusTo={opener.current} onClose={() => setPolicy(null)} />}

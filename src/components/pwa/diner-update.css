@@ -1,5 +1,10 @@
-.df-update { width:100%; max-width:25rem; border-top:1px solid var(--df-line); color:var(--df-muted); font-size:.77rem; margin-top:.2rem; }
-.df-update summary { min-height:44px; align-content:center; cursor:pointer; color:var(--df-rune); font-weight:700; }
+.df-update { color:var(--df-muted); font-size:.77rem; }
+.df-colophon-service .df-update { flex:0 0 auto; max-width:100%; }
+.df-colophon-service .df-update[open] { flex:1 1 100%; width:100%; max-width:25rem; margin-block:.25rem; padding:.1rem .7rem .6rem; border:1px solid var(--df-line); border-radius:.6rem; background:var(--df-paper); }
+.df-update summary { min-height:44px; display:flex; align-items:center; gap:.42rem; cursor:pointer; color:var(--df-rune); font-weight:650; list-style:none; white-space:nowrap; }
+.df-update summary::-webkit-details-marker { display:none; }
+.df-update summary::after { content:""; inline-size:.36rem; block-size:.36rem; border-inline-end:1px solid currentColor; border-block-end:1px solid currentColor; transform:translateY(-1px) rotate(45deg); }
+.df-update[open] summary::after { transform:translateY(1px) rotate(225deg); }
 .df-update-build,.df-update-status{margin:.15rem 0 .45rem;overflow-wrap:anywhere}
 .df-update-actions{display:flex;flex-wrap:wrap;gap:.35rem}
 .df-update-actions button{min-height:44px; border:1px solid var(--df-line); border-radius:.4rem; color:var(--df-ink); padding:.3rem .55rem; font:inherit; font-weight:650; background:transparent;}
