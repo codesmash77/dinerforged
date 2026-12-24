@@ -18,7 +18,7 @@
   --ra-violet: var(--df-energy, #bc9bf4);
   --ra-accent-ink: #ffc3a0;
 }
-.df-archive { padding-block: clamp(1rem, 4vw, 3rem) 3rem; color: var(--ra-ink); }
+.df-archive { padding-block: clamp(1rem, 4vw, 3rem) clamp(.85rem, 2vw, 1.4rem); color: var(--ra-ink); }
 .df-archive-hero {
   position: relative;
   display: flex;
@@ -151,7 +151,7 @@
 .df-archive-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.75rem,2vw,1.35rem); }
 .df-archive-empty { color:var(--ra-muted); padding-block:1.5rem; }
 .df-archive-maintenance { color:var(--ra-muted); border-top:1px solid var(--ra-edge); margin-top:1.6rem; padding-top:.7rem; font-size:.8rem; }
-.df-archive-maintenance summary { width:fit-content; cursor:pointer; }
+.df-archive-maintenance summary { width:fit-content; min-height:44px; padding-block:.65rem; cursor:pointer; }
 .df-archive-maintenance p { margin-block:.65rem; }
 .df-archive-maintenance button { display:inline-flex; align-items:center; gap:.4rem; padding:.5rem; color:var(--ra-ink); border:1px solid var(--ra-edge); }
 .df-recipe-card {

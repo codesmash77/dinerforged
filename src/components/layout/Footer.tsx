@@ -1,14 +1,16 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { Github } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { LegalModal } from '../modals/LegalModal';
 import { legalTitle, type LegalType } from '../modals/LegalContent';
 import './forge-colophon.css';
 import { DinerUpdatePanel } from '../pwa/DinerUpdatePanel';
 import { useDecorativeVisibility } from '../../hooks/useDecorativeVisibility';
+import { useFooterEndFollowing } from '../../hooks/useFooterEndFollowing';
 
 export function Footer() {
   const motion=useDecorativeVisibility<HTMLElement>();
+  useFooterEndFollowing(motion,useLocation().pathname);
   const opener = useRef<HTMLAnchorElement | null>(null);
   const [policy, setPolicy] = useState<LegalType | null>(null);
 
@@ -21,6 +23,7 @@ export function Footer() {
 
   return (
     <footer ref={motion} className="df-colophon" aria-label="DinerForged information">
+      <div className="df-colophon-content">
       <div className="df-colophon-inner">
         <div className="df-colophon-identity">
           <svg className="df-forge-seal" viewBox="0 0 64 64" aria-hidden="true">
@@ -54,6 +57,7 @@ export function Footer() {
             <DinerUpdatePanel />
           </div>
         </div>
+      </div>
       </div>
       {policy && <LegalModal type={policy} returnFocusTo={opener.current} onClose={() => setPolicy(null)} />}
     </footer>

@@ -59,7 +59,7 @@ export const App: React.FC = () => {
         <KitchenConflictBanner />
         <Navbar />
 
-        <main className="df-route-main flex-1 pb-20 md:pb-8" tabIndex={-1}>
+        <main className="df-route-main flex-1" tabIndex={-1}>
           <DinerAtmosphere />
           <KitchenGuideHint />
           <DinerRoutes />

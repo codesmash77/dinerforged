@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { chooseNavigationSide, type NavigationSide } from '../../utils/contextNavigation';
+import { chooseCompactNavigationSide, type NavigationSide } from '../../utils/contextNavigation';
 import './context-navigation.css';
 
 const primary:Record<string,string>={'/':'Recipes','/planner':'Planner','/shopping':'Shopping','/explore':'Explore'};
@@ -46,8 +46,8 @@ export function ContextNavigation(){
    frame=0;
    const nav=n.getBoundingClientRect(),left=l.getBoundingClientRect(),right=r.getBoundingClientRect();
    const candidate=(x:number)=>({left:x,right:x+nav.width,top:nav.top,bottom:nav.bottom});
-   const obstacles=timer?[timer.getBoundingClientRect()]:[];
-   setSide(chooseNavigationSide(candidate(left.left),candidate(right.right-nav.width),obstacles));
+   const rightCandidate=candidate(right.right-nav.width),cluster=candidate(right.right-nav.width-54);
+   setSide(chooseCompactNavigationSide(candidate(left.left),rightCandidate,cluster,timer?.getBoundingClientRect(),window.matchMedia('(max-width:767px)').matches));
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(measure)};
   const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;

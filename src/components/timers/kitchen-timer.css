@@ -1,6 +1,6 @@
 .df-timer-area {
   --timer-top: max(76px, calc(env(safe-area-inset-top) + 64px));
-  --timer-bottom: max(14px, env(safe-area-inset-bottom));
+  --timer-bottom: var(--df-float-bottom);
   position: fixed;
   inset: var(--timer-top)
     max(12px, env(safe-area-inset-right))
@@ -12,7 +12,6 @@
 @media (max-width: 767px) {
   .df-timer-area {
     --timer-top: max(66px, calc(env(safe-area-inset-top) + 60px));
-    --timer-bottom: calc(77px + max(8px, env(safe-area-inset-bottom)));
   }
 }
 .df-timer-widget {
