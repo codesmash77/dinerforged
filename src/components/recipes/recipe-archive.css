@@ -283,3 +283,7 @@
  #root .df-archive-hero[data-motion-visible="false"]::before{animation-play-state:paused!important;}
  @keyframes df-gentle-ink{from{opacity:.68;}to{opacity:.85;}}
 }
+
+.df-recipe-pagination{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.5rem;padding-block:1rem;color:var(--df-muted);font-size:.82rem}.df-recipe-pagination button{min-height:44px;min-width:44px;padding:.4rem .75rem;border:1px solid var(--df-energy);border-radius:.4rem;background:var(--df-panel);color:var(--df-ink);font-weight:650}.df-recipe-pagination button:disabled{opacity:.55;cursor:default}.df-recipe-pagination button:focus-visible{outline:2px solid var(--df-energy);outline-offset:2px}
+
+.df-archive-index h2[tabindex="-1"]{scroll-margin-block-start:6rem}

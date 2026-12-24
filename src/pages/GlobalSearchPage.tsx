@@ -1,109 +1,71 @@
 import { canEditKitchen, flushKitchen } from '../utils/kitchenWriteGuard';
+import { importReviewedRecipe,closeMatchingReview,hasProviderImportLock } from '../utils/reviewedRecipeImport';
 import { fallbackRecipeCover, recipeCover } from '../utils/recipeCover';
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, Globe, Plus, CheckCircle2, Loader2, Utensils } from 'lucide-react';
-import { normalizeMealDbRecipe } from '../utils/recipeNormalizer';
+import { searchMealRecipes,normalizeMealSearchQuery,MEAL_SEARCH_LIMITS,type MealSearchResult } from '../utils/mealExplorer';
 import { RecipeNutritionBadge } from '../components/recipes/RecipeNutritionBadge';
+import { ProviderRecipeReview } from '../components/recipes/ProviderRecipeReview';
+import type { MealRecipeDraft } from '../utils/recipeNormalizer';
 import { useAppStore } from '../store/useAppStore';
 import { Recipe } from '../types';
 
 export const GlobalSearchPage: React.FC = () => {
   const [query, setQuery] = useState('');
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [recipes, setRecipes] = useState<MealRecipeDraft[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
-  const [importedIds, setImportedIds] = useState<Record<string, boolean>>({});
-
-  const addCustomRecipe = useAppStore((state) => state.addCustomRecipe);
+  const [result,setResult] = useState<MealSearchResult|null>(null);
+  const [submittedQuery,setSubmittedQuery] = useState('');
+  const request = useRef<{term:string,controller:AbortController}|null>(null);
+  useEffect(()=>()=>{request.current?.controller.abort();request.current=null;},[]);
+  function cancelSearch(){
+    const pending=request.current;if(!pending)return;
+    request.current=null;pending.controller.abort();setIsLoading(false);setResult(null);setSubmittedQuery('');
+  }
+  function changeQuery(value:string){
+    setQuery(value);
+    if(request.current&&normalizeMealSearchQuery(value)!==request.current.term)cancelSearch();
+  }
+  const [review,setReview]=useState<{id:string;token:string}|null>(null);
+  const savingRef=useRef<string|null>(null),[saving,setSaving]=useState(false);
   const customRecipes = useAppStore((state) => state.customRecipes || []);
+  // A persist failure may leave an optimistic local record visible. Do not
+  // label it imported until the actual local snapshot confirms the identity.
+  const durableIds=useMemo(()=>{
+    if(!recipes.length)return new Set<string>();
+    try{const records=JSON.parse(localStorage.getItem('dinerforged-v2-storage')??'null')?.state?.customRecipes;return new Set<string>(Array.isArray(records)?records.filter(r=>typeof r?.id==='string').map(r=>r.id):[]);}catch{return new Set<string>();}
+  },[customRecipes,saving,recipes]);
+
 
   const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanQuery = query.trim().toLowerCase();
-    if (!cleanQuery) return;
-
-    setIsLoading(true);
-    setHasSearched(true);
-    setRecipes([]);
-
+    e.preventDefault();if(savingRef.current)return;
+    const term=normalizeMealSearchQuery(query);if(!term||request.current?.term===term)return;
+    cancelSearch();const pending={term,controller:new AbortController()};request.current=pending;
+    setReview(null);setSubmittedQuery(term);setResult(null);setRecipes([]);setIsLoading(true);
     try {
-      let fetchedMeals: any[] = [];
-
-      const nameRes = await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(cleanQuery)}`);
-      const nameData = await nameRes.json();
-      if (nameData && nameData.meals) {
-        fetchedMeals = [...nameData.meals];
-      }
-
-      const ingredientMap: Record<string, string> = {
-        palak: 'spinach',
-        paneer: 'paneer',
-        chicken: 'chicken',
-        beef: 'beef',
-        pork: 'pork',
-        lamb: 'lamb',
-        pasta: 'pasta',
-        rice: 'rice',
-        fish: 'fish',
-        shrimp: 'shrimp',
-        chocolate: 'chocolate',
-        potato: 'potato',
-      };
-
-      const mappedIngredient = ingredientMap[cleanQuery] || cleanQuery;
-      if (fetchedMeals.length < 3) {
-        const ingRes = await fetch(`https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(mappedIngredient)}`);
-        const ingData = await ingRes.json();
-        if (ingData && ingData.meals) {
-          const detailedMeals = await Promise.all(
-            ingData.meals.slice(0, 8).map(async (m: any) => {
-              const detailRes = await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${m.idMeal}`);
-              const detailData = await detailRes.json();
-              return detailData?.meals?.[0] || null;
-            })
-          );
-          
-          const validDetailed = detailedMeals.filter(Boolean);
-          const existingIds = new Set(fetchedMeals.map((m) => m.idMeal));
-          validDetailed.forEach((m) => {
-            if (!existingIds.has(m.idMeal)) {
-              fetchedMeals.push(m);
-              existingIds.add(m.idMeal);
-            }
-          });
-        }
-      }
-
-      if (fetchedMeals.length > 0) {
-        const normalized = fetchedMeals.map((meal: any) => normalizeMealDbRecipe(meal));
-        setRecipes(normalized);
-      } else {
-        setRecipes([]);
-      }
-    } catch (error) {
-      console.error('Failed to query global recipe APIs:', error);
-      setRecipes([]);
+      const next=await searchMealRecipes(term,{signal:pending.controller.signal});
+      if(request.current!==pending)return;
+      setRecipes(next.recipes);setResult(next);
+    } catch {
+      if(request.current!==pending||pending.controller.signal.aborted)return;
+      setRecipes([]);setResult({recipes:[],status:'unavailable',limited:false});
     } finally {
-      setIsLoading(false);
+      if(request.current===pending){request.current=null;setIsLoading(false);}
     }
   };
 
-  const handleImportRecipe = async (recipe: Recipe) => {
-    if(!canEditKitchen())return;
-    try {
-      const alreadyExists = customRecipes.some((r: any) => r.id === recipe.id);
-      if (alreadyExists) {
-        setImportedIds((prev) => ({ ...prev, [recipe.id]: true }));
-        return;
-      }
-
-      addCustomRecipe(recipe);
-      if(!await flushKitchen())return;
-      setImportedIds((prev) => ({ ...prev, [recipe.id]: true }));
-    } catch (e) {
-      console.error('Error saving imported recipe to store:', e);
-    }
+  const handleImportRecipe=async(recipe:Recipe,token:string):Promise<boolean>=>{
+   if(savingRef.current)return false;
+   savingRef.current=token;setSaving(true);
+   try{
+    const outcome=await importReviewedRecipe(recipe,{hasLock:hasProviderImportLock,canEdit:canEditKitchen,flush:flushKitchen,addIfAbsent:r=>useAppStore.getState().importCustomRecipeIfAbsent(r),readRaw:()=>localStorage.getItem('dinerforged-v2-storage')});
+    if(outcome==='unsupported')throw Error('This browser cannot safely coordinate recipe imports across tabs. Your review is kept; download it for manual entry.');
+    if(outcome==='exists')throw Error('A recipe with this identity is already in the cookbook. It was not replaced. Your review remains here.');
+    return outcome==='saved';
+   }finally{if(savingRef.current===token){savingRef.current=null;setSaving(false);}}
   };
+  const openReview=(id:string)=>{if(!savingRef.current)setReview({id,token:crypto.randomUUID()});};
+  const closeReview=(token:string)=>setReview(current=>closeMatchingReview(current,token));
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -126,30 +88,38 @@ export const GlobalSearchPage: React.FC = () => {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            disabled={saving} onChange={(e) => changeQuery(e.target.value)}
+            aria-label="Search recipes or ingredients worldwide" maxLength={MEAL_SEARCH_LIMITS.query}
             placeholder="Search recipes or ingredients (e.g., palak, lasagna, curry)..."
             className="w-full rounded-2xl border border-slate-200 bg-white pl-12 pr-4 py-3.5 text-sm text-slate-900 shadow-sm focus:border-culinary-500 focus:outline-none focus:ring-2 focus:ring-culinary-500/20 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
           />
         </div>
         <button
           type="submit"
-          disabled={isLoading}
+          disabled={saving||!query.trim()||isLoading&&normalizeMealSearchQuery(query)===submittedQuery}
           className="flex items-center justify-center gap-2 rounded-2xl bg-culinary-500 px-6 py-3.5 text-sm font-bold text-slate-950 hover:bg-culinary-400 transition-colors disabled:opacity-50 shadow-lg shadow-culinary-500/20"
         >
           {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />}
           <span>Search</span>
         </button>
       </form>
+      {isLoading&&<button type="button" onClick={cancelSearch} className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm dark:border-slate-600">Cancel search</button>}
+      {result&&recipes.length>0&&<div role="status" className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+        {recipes.length} {recipes.length===1?'recipe':'recipes'} for “{submittedQuery}”.
+        {result.status==='partial'?' Some provider results could not be retrieved. Available recipes are shown.':''}
+        {result.limited?' Showing a bounded selection from this provider. Refine your search for other matches.':''}
+      </div>}
 
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
           <Loader2 className="h-10 w-10 animate-spin text-culinary-500" />
-          <p className="text-sm font-medium">Scouring multi-region culinary databases...</p>
+          <p className="text-sm font-medium">Searching TheMealDB…</p>
         </div>
       ) : recipes.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {recipes.map((recipe) => {
-            const isImported = importedIds[recipe.id] || customRecipes.some((r: any) => r.id === recipe.id);
+            const localExists=customRecipes.some(r=>r.id===recipe.id);
+            const isImported=localExists&&durableIds.has(recipe.id);
 
             return (
               <div
@@ -159,7 +129,7 @@ export const GlobalSearchPage: React.FC = () => {
                 <div className="relative h-48 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
                   <img
                     src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover} referrerPolicy="no-referrer"
-                    alt={recipe.title}
+                    alt={recipe.title} loading="lazy" decoding="async"
                     className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                   />
                   <span className="absolute top-3 right-3 rounded-full bg-slate-950/70 backdrop-blur-md px-3 py-1 text-xs font-bold text-culinary-400 border border-slate-700/50">
@@ -178,17 +148,18 @@ export const GlobalSearchPage: React.FC = () => {
                   </div>
 
                   <RecipeNutritionBadge ingredients={recipe.ingredients} />
+                  <p className="text-xs">Time, servings and difficulty: not provided.</p>
 
                   <button
-                    onClick={() => handleImportRecipe(recipe)}
-                    disabled={isImported}
+                    onClick={() => openReview(recipe.id)}
+                    disabled={localExists||saving}
                     className={`w-full flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold transition-all shadow-sm ${
                       isImported
                         ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 cursor-default'
                         : 'bg-culinary-500 text-slate-950 hover:bg-culinary-400'
                     }`}
                   >
-                    {isImported ? (
+                    {localExists&&review?.id===recipe.id ? <span>Review in progress</span> : localExists&&!isImported ? <span>Local change not yet verified</span> : isImported ? (
                       <>
                         <CheckCircle2 className="h-4 w-4" />
                         <span>Imported to Cookbook</span>
@@ -196,19 +167,20 @@ export const GlobalSearchPage: React.FC = () => {
                     ) : (
                       <>
                         <Plus className="h-4 w-4" />
-                        <span>Import to Cookbook</span>
+                        <span>Review and import</span>
                       </>
                     )}
                   </button>
+                  {review?.id===recipe.id&&<ProviderRecipeReview key={review.token} draft={recipe} onSave={r=>handleImportRecipe(r,review.token)} onClose={()=>closeReview(review.token)}/>}
                 </div>
               </div>
             );
           })}
         </div>
-      ) : hasSearched ? (
+      ) : result ? (
         <div className="text-center py-20 text-slate-400 space-y-2">
           <Utensils className="h-10 w-10 mx-auto opacity-40" />
-          <p className="text-sm font-medium">No recipes found for "{query}". Try another term!</p>
+          {result.status==='unavailable'?<p role="status" className="text-sm font-medium">Could not complete the recipe search. The provider is unavailable or returned an invalid response. Your cookbook is unchanged; try again online.</p>:<p role="status" className="text-sm font-medium">No recipes found for “{submittedQuery}”. Try another term.</p>}
         </div>
       ) : (
         <div className="text-center py-20 text-slate-400 space-y-2">

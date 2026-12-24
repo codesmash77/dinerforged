@@ -4,6 +4,7 @@ import { Recipe, WeeklyPlan, Technique, Utensil } from '../types';
 import { readCustomShoppingItems, type CustomShoppingItem } from '../utils/shoppingList';
 import { refreshPlannedRecipe } from '../utils/mealPlannerState';
 import { isPantryInventory, type PantryItem } from '../utils/pantryInventory';
+import { hasProviderImportLock } from '../utils/reviewedRecipeImport';
 import { canEditKitchen, kitchenStorage } from '../utils/kitchenWriteGuard';
 
 function legacyGroceries() { try { return readCustomShoppingItems(window.localStorage); } catch { return []; } }
@@ -14,6 +15,7 @@ interface AppState {
 
   customRecipes: Recipe[];
   addCustomRecipe: (recipe: Recipe) => void;
+  importCustomRecipeIfAbsent: (recipe: Recipe) => 'added'|'exists'|'blocked';
   updateCustomRecipe: (id: string, updatedFields: Partial<Recipe>) => void;
   deleteCustomRecipe: (id: string) => void;
 
@@ -53,7 +55,7 @@ interface AppState {
 
 export const useAppStore = create<AppState>()(
   persist(
-    (set) => {
+    (set,get) => {
       const write = (update: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => { if(canEditKitchen())set(update); };
       return ({
       darkMode: false,
@@ -69,6 +71,16 @@ export const useAppStore = create<AppState>()(
             deletedRecipeIds: (state.deletedRecipeIds || []).filter((id) => id !== newRecipe.id),
           };
         }),
+
+      // Synchronous store check+insert: a reviewed provider import is never
+      // the ordinary upsert action. Its durable write still follows kitchen CAS.
+      importCustomRecipeIfAbsent: (recipe) => {
+        if(!hasProviderImportLock()||!canEditKitchen())return 'blocked';
+        const current=get();
+        if((current.customRecipes||[]).some(item=>item.id===recipe.id))return 'exists';
+        set({customRecipes:[recipe,...(current.customRecipes||[])],deletedRecipeIds:(current.deletedRecipeIds||[]).filter(id=>id!==recipe.id)});
+        return 'added';
+      },
 
       updateCustomRecipe: (id, updatedFields) =>
         write((state) => ({

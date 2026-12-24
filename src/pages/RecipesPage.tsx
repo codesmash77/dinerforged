@@ -5,6 +5,8 @@ import { Recipe } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { availableRecipes } from '../utils/mealPlannerState';
 import { RecipeCard } from '../components/recipes/RecipeCard';
+import { RecipePagination } from '../components/recipes/RecipePagination';
+import { recipePage,isRecipePageIndex } from '../utils/recipePagination';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
 import '../components/recipes/recipe-archive.css';
@@ -20,6 +22,8 @@ export const RecipesPage: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState(()=>readView('recipe-search','',validString));
   const [selectedCuisine, setSelectedCuisine] = useState(()=>readView('recipe-cuisine','All',validString));
+  const [pageIndex,setPageIndex] = useState(()=>readView('recipe-page',0,isRecipePageIndex));
+  const resultHeading=useRef<HTMLHeadingElement>(null);
   const filterRail=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     const rail=filterRail.current;if(!rail)return;
@@ -72,6 +76,10 @@ export const RecipesPage: React.FC = () => {
       return matchesSearch && matchesCuisine;
     });
   }, [allRecipes, searchQuery, selectedCuisine]);
+  const page=useMemo(()=>recipePage(filteredRecipes,pageIndex),[filteredRecipes,pageIndex]);
+  useEffect(()=>{if(pageIndex!==page.page)setPageIndex(page.page);writeView('recipe-page',page.page);},[pageIndex,page.page]);
+  function changePage(next:number){setPageIndex(next);requestAnimationFrame(()=>{resultHeading.current?.focus({preventScroll:true});resultHeading.current?.scrollIntoView({block:'start',behavior:'instant'});});}
+
 
   return (
     <div className="df-archive mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -98,22 +106,22 @@ export const RecipesPage: React.FC = () => {
         <label className="df-archive-search">
           <Search aria-hidden="true" className="h-4 w-4" />
           <span className="sr-only">Search recipes or ingredients</span>
-          <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search recipes or ingredients"/>
+          <input type="search" value={searchQuery} onChange={(e) => {setSearchQuery(e.target.value);setPageIndex(0);}} placeholder="Search recipes or ingredients"/>
         </label>
         <div ref={filterRail} className="df-archive-filters" role="group" aria-label="Filter by cuisine">
           {cuisines.map((c) => (
-            <button type="button" key={c} aria-pressed={selectedCuisine === c} onClick={() => setSelectedCuisine(c)}>{c}</button>
+            <button type="button" key={c} aria-pressed={selectedCuisine === c} onClick={() => {setSelectedCuisine(c);setPageIndex(0);}}>{c}</button>
           ))}
         </div>
       </div>
 
       <div className="df-archive-index">
-        <h2>Browse the archive</h2>
+        <h2 ref={resultHeading} tabIndex={-1}>Browse the archive</h2>
         <p role="status">{filteredRecipes.length} {filteredRecipes.length === 1 ? 'recipe' : 'recipes'}</p>
       </div>
       {!filteredRecipes.length && <p className="df-archive-empty">No recipes match. Try a different search or cuisine.</p>}
       <div className="df-archive-grid">
-        {filteredRecipes.map((recipe) => (
+        {page.items.map((recipe) => (
           <RecipeCard
             key={recipe.id}
             recipe={recipe}
@@ -122,6 +130,8 @@ export const RecipesPage: React.FC = () => {
           />
         ))}
       </div>
+
+      <RecipePagination {...page} onPage={changePage} />
 
       <details className="df-archive-maintenance">
         <summary>Workspace storage</summary>

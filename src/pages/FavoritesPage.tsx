@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState,useMemo,useEffect,useRef } from 'react';
 import { Bookmark, Search } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { RecipeCard } from '../components/recipes/RecipeCard';
+import { RecipePagination } from '../components/recipes/RecipePagination';
+import { recipePage } from '../utils/recipePagination';
 import { RecipeDetails } from '../components/recipes/RecipeDetails';
 import { CustomRecipeModal } from '../components/recipes/CustomRecipeModal';
 import { availableRecipes } from '../utils/mealPlannerState';
@@ -9,20 +11,23 @@ import { recipes as seedRecipes } from '../data/recipes';
 import { Recipe } from '../types';
 
 export const FavoritesPage: React.FC = () => {
-  const { savedRecipeIds, customRecipes, deletedRecipeIds = [] } = useAppStore();
+  const savedRecipeIds=useAppStore(state=>state.savedRecipeIds);
+  const customRecipes=useAppStore(state=>state.customRecipes);
+  const deletedRecipeIds=useAppStore(state=>state.deletedRecipeIds);
   const [searchQuery, setSearchQuery] = useState('');
+  const [pageIndex,setPageIndex]=useState(0);
+  const resultHeading=useRef<HTMLHeadingElement>(null);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
 
-  // Combine custom and seed recipes, filtering out deleted ones
-  const allRecipes = availableRecipes(customRecipes, seedRecipes, deletedRecipeIds);
-  
-  // Filter only bookmarked recipes matching the search query
-  const bookmarkedRecipes = allRecipes.filter((recipe) => 
-    savedRecipeIds.includes(recipe.id) &&
-    (recipe.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-     recipe.cuisine.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const allRecipes=useMemo(()=>availableRecipes(customRecipes,seedRecipes,deletedRecipeIds||[]),[customRecipes,deletedRecipeIds]);
+  const savedIds=useMemo(()=>new Set(savedRecipeIds),[savedRecipeIds]);
+  const bookmarkedRecipes=useMemo(()=>{
+    const q=searchQuery.trim().toLowerCase();return allRecipes.filter(recipe=>savedIds.has(recipe.id)&&(recipe.title.toLowerCase().includes(q)||recipe.cuisine.toLowerCase().includes(q)));
+  },[allRecipes,savedIds,searchQuery]);
+  const page=useMemo(()=>recipePage(bookmarkedRecipes,pageIndex),[bookmarkedRecipes,pageIndex]);
+  useEffect(()=>{if(pageIndex!==page.page)setPageIndex(page.page);},[pageIndex,page.page]);
+  function changePage(next:number){setPageIndex(next);requestAnimationFrame(()=>{resultHeading.current?.focus({preventScroll:true});resultHeading.current?.scrollIntoView({block:'start',behavior:'instant'});});}
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 pb-24">
@@ -46,22 +51,23 @@ export const FavoritesPage: React.FC = () => {
             type="text"
             placeholder="Search favorites..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {setSearchQuery(e.target.value);setPageIndex(0);}}
             className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm dark:border-slate-800 dark:bg-slate-900 dark:text-white"
           />
         </div>
       </div>
 
+      <h2 className="text-lg font-display scroll-mt-24" ref={resultHeading} tabIndex={-1}>Favorite recipe results <span className="text-sm text-slate-600 dark:text-slate-400 font-sans">· {bookmarkedRecipes.length}</span></h2>
       {/* Bookmarked Grid */}
       {bookmarkedRecipes.length === 0 ? (
         <div className="text-center py-20 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
           <Bookmark className="mx-auto h-12 w-12 text-slate-400 mb-3" />
-          <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">No favorite recipes yet</h3>
-          <p className="text-xs text-slate-500 mt-1">Browse the recipe library and click the bookmark icon to save your favorites here!</p>
+          <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">{searchQuery.trim()&&allRecipes.some(r=>savedIds.has(r.id))?'No matching favorite recipes':'No favorite recipes yet'}</h3>
+          <p className="text-xs text-slate-500 mt-1">{searchQuery.trim()&&allRecipes.some(r=>savedIds.has(r.id))?'Try a different recipe name or cuisine.':'Browse the recipe library and click the bookmark icon to save your favorites here!'}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {bookmarkedRecipes.map((recipe) => (
+          {page.items.map((recipe) => (
             <RecipeCard
               key={recipe.id}
               recipe={recipe}
@@ -71,6 +77,7 @@ export const FavoritesPage: React.FC = () => {
           ))}
         </div>
       )}
+      <RecipePagination {...page} onPage={changePage} label="Favorite recipe pages" />
       {selectedRecipe && <RecipeDetails recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} />}
       <CustomRecipeModal isOpen={recipeToEdit !== null} recipeToEdit={recipeToEdit} onClose={() => setRecipeToEdit(null)} />
     </div>
