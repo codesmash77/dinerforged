@@ -4,6 +4,7 @@ import { BookOpen, Calendar, ShoppingCart, Sparkles, Sun, Moon, WifiOff, Utensil
 import { useTheme } from '../../hooks/useTheme';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { useDecorativeVisibility } from '../../hooks/useDecorativeVisibility';
 import { CloudSyncModal } from '../modals/CloudSyncModal';
 import { ForgeMark } from './ForgeMark';
 import './forge-header.css';
@@ -19,6 +20,7 @@ export const forgeLinks = [
 ];
 
 export const Navbar: React.FC = () => {
+  const motion=useDecorativeVisibility<HTMLElement>();
   const { darkMode, toggleDarkMode } = useTheme();
   const isOnline = useOnlineStatus();
   const { isInstallable, installPWA } = usePWAInstall();
@@ -26,7 +28,7 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header className="df-header">
+      <header className="df-header" ref={motion}>
         <div className="df-header-inner">
           <NavLink to="/" className="df-brand" aria-label="DinerForged home">
             <ForgeMark />

@@ -10,6 +10,7 @@ import { RecipeNutritionBadge } from './RecipeNutritionBadge';
 import { RecipeDraftImport } from './RecipeDraftImport';
 import { readSessionDraft,writeSessionDraft,clearSessionDraft,isManualSession,draftSourceVersion,type ManualSession } from '../../utils/recipeDraftSession';
 import { validateManualRecipeDraft } from '../../utils/manualRecipeDraft';
+import './recipe-editor-pane.css';
 
 interface CustomRecipeModalProps {
   isOpen: boolean;
@@ -56,6 +57,18 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   const savedClose=useRef(false);
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const dialogRef=useRef<HTMLDivElement>(null);
+  const headingRef=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(!isOpen)return;const opener=document.activeElement as HTMLElement|null;headingRef.current?.focus({preventScroll:true});return()=>{if(opener?.isConnected)opener.focus({preventScroll:true});};},[isOpen]);
+  const handleDialogKey=(event:React.KeyboardEvent<HTMLDivElement>)=>{
+    if(event.defaultPrevented||event.target instanceof HTMLElement&&event.target.closest('dialog[open]'))return;
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();return;}
+    if(event.key!=='Tab')return;const dialog=dialogRef.current;if(!dialog)return;
+    const controls=[...dialog.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],summary,[tabindex]:not([tabindex="-1"])')].filter(n=>n.tabIndex>=0&&n.getClientRects().length>0&&!n.closest('[hidden]')&&(!n.closest('details:not([open])')||n.matches('summary'))&&getComputedStyle(n).visibility!=='hidden');
+    const first=controls[0],last=controls.at(-1),active=document.activeElement;if(!first||!last)return;
+    if(event.shiftKey&&(active===first||active===headingRef.current||!dialog.contains(active))){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&(active===last||!dialog.contains(active))){event.preventDefault();first.focus();}
+  };
   const showError = (message: string) => {
     setFormError(message);
     requestAnimationFrame(() => formRef.current?.scrollTo({ top: 0, behavior: 'instant' }));
@@ -247,18 +260,18 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
   };
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-diner-update-blocker="recipe-editor" className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 my-8">
-        <div className="flex items-center justify-between border-b pb-4 dark:border-slate-800">
-          <h2 id={titleId} className="text-xl font-bold text-slate-900 dark:text-white">
+    <div ref={dialogRef} onKeyDown={handleDialogKey} role="dialog" aria-modal="true" aria-labelledby={titleId} data-diner-update-blocker="recipe-editor" className="df-recipe-editor fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm">
+      <div className="df-recipe-editor-panel relative w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="df-recipe-editor-heading flex items-center justify-between border-b dark:border-slate-800">
+          <h2 ref={headingRef} tabIndex={-1} id={titleId} className="text-xl font-bold text-slate-900 dark:text-white">
             {recipeToEdit ? 'Edit / Inspect Recipe' : 'Create Custom Recipe'}
           </h2>
-          <button type="button" aria-label="Close custom recipe" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <button type="button" aria-label="Close custom recipe" onClick={onClose} className="df-recipe-editor-close rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form ref={formRef} noValidate onSubmit={handleSubmit} className="mt-4 space-y-6 max-h-[75vh] overflow-y-auto pr-2">
+        <form ref={formRef} noValidate onSubmit={handleSubmit} className="df-recipe-editor-form mt-4 space-y-6">
           <KitchenConflictBanner />
           {conflictingDraft&&<section role="alert" className="rounded-lg border border-amber-600 p-3 text-sm"><p>The saved recipe changed since this draft was created. Choose which text to work with before saving.</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>applySaved(conflictingDraft)} className="min-h-11 rounded-lg border px-3">Restore older draft for review</button><button type="button" onClick={()=>{clearSessionDraft(draftKey);setConflictingDraft(null);savedBaseline.current='pending';}} className="min-h-11 rounded-lg border px-3">Keep current recipe</button></div></section>}
           {draftStatus&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2 text-xs"><span role="status">{draftStatus}</span><button type="button" onClick={()=>{if(window.confirm('Discard this unsaved draft? Your saved recipe remains unchanged.')){clearDraft();onClose();}}} className="min-h-11 rounded-lg border px-3 font-semibold">Discard draft</button></div>}
@@ -373,7 +386,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                   <img src={recipeCover(imageUrl)} onError={fallbackRecipeCover} referrerPolicy="no-referrer" alt="Recipe Preview" className="w-full h-full object-cover" />
                   <button
                     type="button"
-                    onClick={() => setImageUrl('')}
+                    onClick={() => setImageUrl('')} aria-label="Remove recipe cover"
                     className="absolute top-1 right-1 rounded-full bg-slate-950/70 p-1 text-red-400 hover:bg-red-600 hover:text-white"
                   >
                     <X className="h-3 w-3" />
@@ -518,7 +531,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
           </div>
 
           {/* Modal Actions */}
-          <div className="pt-4 flex items-center justify-between border-t dark:border-slate-800">
+          <div className="df-recipe-editor-actions pt-4 flex items-center justify-between border-t dark:border-slate-800">
             {recipeToEdit ? (
               <button
                 type="button"
@@ -529,7 +542,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               </button>
             ) : <div />}
 
-            <div className="flex items-center gap-3">
+            <div className="df-recipe-editor-action-group flex items-center gap-3">
               <button
                 type="button"
                 onClick={onClose}

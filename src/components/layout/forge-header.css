@@ -27,7 +27,11 @@
   letter-spacing: -.025em; white-space: nowrap;
 }
 .df-brand-wordmark span { color: var(--df-energy, #684197); }
-.df-mark-flare { transform-origin: center; animation: df-forge-flare 2.6s ease-out 2; }
+/* Animate the emblem continuously, not the brand layout or surrounding text. */
+.df-mark-orbit { transform-origin:24px 24px; animation:df-forge-orbit 6.5s linear infinite; }
+@keyframes df-forge-orbit { from{transform:rotate(0)}to{transform:rotate(360deg)} }
+.df-mark-flare { transform-origin:center;transform-box:fill-box;animation:df-forge-flare 2.6s ease-in-out infinite; }
+@keyframes df-forge-gentle { 0%,100%{opacity:.48}50%{opacity:1} }
 @keyframes df-forge-flare { 0%,100%{opacity:1;transform:scale(1)} 34%{opacity:.62;transform:scale(.87)} 52%{opacity:1;transform:scale(1.14)} }
 .df-header-actions { display: flex; align-items: center; gap: .125rem; justify-self: end; }
 .df-icon-control {
@@ -81,8 +85,11 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .df-header *, .df-drawer[open] { animation:none!important; transition:none!important; }
+  #root .df-header :is(.df-mark-orbit,.df-mark-flare),#root .df-drawer :is(.df-mark-orbit,.df-mark-flare){animation:df-forge-gentle 4s ease-in-out infinite!important; transform:none!important;}
 }
 
 html:has(.df-drawer[open]) { overflow: hidden; }
 
 @media(max-width:767px) { .df-desktop-install { display:none; } }
+
+#root .df-header[data-motion-visible="false"] :is(.df-mark-orbit,.df-mark-flare){animation-play-state:paused!important;}

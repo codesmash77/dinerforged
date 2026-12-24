@@ -1,13 +1,30 @@
-.df-update { color:var(--df-muted); font-size:.77rem; }
-.df-colophon-service .df-update { flex:0 0 auto; max-width:100%; }
-.df-colophon-service .df-update[open] { flex:1 1 100%; width:100%; max-width:25rem; margin-block:.25rem; padding:.1rem .7rem .6rem; border:1px solid var(--df-line); border-radius:.6rem; background:var(--df-paper); }
-.df-update summary { min-height:44px; display:flex; align-items:center; gap:.42rem; cursor:pointer; color:var(--df-rune); font-weight:650; list-style:none; white-space:nowrap; }
-.df-update summary::-webkit-details-marker { display:none; }
-.df-update summary::after { content:""; inline-size:.36rem; block-size:.36rem; border-inline-end:1px solid currentColor; border-block-end:1px solid currentColor; transform:translateY(-1px) rotate(45deg); }
-.df-update[open] summary::after { transform:translateY(1px) rotate(225deg); }
-.df-update-build,.df-update-status{margin:.15rem 0 .45rem;overflow-wrap:anywhere}
-.df-update-actions{display:flex;flex-wrap:wrap;gap:.35rem}
-.df-update-actions button{min-height:44px; border:1px solid var(--df-line); border-radius:.4rem; color:var(--df-ink); padding:.3rem .55rem; font:inherit; font-weight:650; background:transparent;}
-.df-update-actions button:focus-visible{outline:2px solid var(--df-sigil);outline-offset:2px}
-.df-update-actions button:disabled{opacity:.55;cursor:default}
-.df-update-actions button:hover:not(:disabled){border-color:var(--df-sigil)}
+/* Quiet, nonblocking status with optional native details. No automatic expansion. */
+.df-update-strip{display:flex;align-items:flex-start;flex-wrap:wrap;gap:.15rem .4rem;max-inline-size:100%;color:var(--df-muted);font-size:.76rem}
+.df-colophon-service .df-update-strip{flex:0 1 auto}
+.df-update-strip:has(.df-update[open]){flex-basis:100%;inline-size:100%;max-inline-size:23rem}
+.df-update{max-inline-size:100%;min-inline-size:0}
+.df-update[open]{flex:1 1 100%}
+.df-update summary{display:flex;align-items:center;gap:.38rem;min-height:44px;max-inline-size:100%;padding-inline:.1rem;color:var(--df-rune);font-weight:650;cursor:pointer;list-style:none}
+.df-update summary::-webkit-details-marker{display:none}
+.df-update summary::after{content:"";flex:none;inline-size:.34rem;block-size:.34rem;border-inline-end:1px solid currentColor;border-block-end:1px solid currentColor;transform:translateY(-1px) rotate(45deg)}
+.df-update[open] summary::after{transform:translateY(1px) rotate(225deg)}
+.df-update-chip{display:flex;align-items:center;gap:.35rem;min-width:0;flex-wrap:wrap}
+.df-update-chip i{inline-size:.38rem;block-size:.38rem;border-radius:50%;background:var(--df-muted);flex:none}
+.df-update-chip i[data-ready="true"]{background:var(--df-sigil);box-shadow:0 0 5px var(--df-sigil)}
+.df-update-chip-state{font-size:.68rem;color:var(--df-muted);font-weight:500}
+.df-update-strip[data-ready="true"] .df-update-chip-state{color:var(--df-rune);font-weight:650}
+.df-update-menu{padding:.42rem .55rem .55rem;border:1px solid var(--df-line);border-radius:.48rem;background:var(--df-paper);max-inline-size:100%}
+.df-update-build{margin:0 0 .28rem;display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem;font-size:.72rem;overflow-wrap:anywhere}
+.df-update-build span{margin-inline-start:auto;font-size:.66rem}
+.df-update-actions{display:flex;flex-wrap:wrap;gap:.28rem}
+.df-update-actions button,.df-update-now{min-height:44px;min-width:44px;border:1px solid var(--df-line);border-radius:.36rem;color:var(--df-ink);padding:.3rem .5rem;font:inherit;font-weight:650;background:transparent;flex:none}
+.df-update-now{border-color:var(--df-sigil);color:var(--df-rune);background:var(--df-active)}
+.df-update-actions button:focus-visible,.df-update-now:focus-visible{outline:2px solid var(--df-sigil);outline-offset:2px}
+.df-update-actions button:disabled,.df-update-now:disabled{opacity:.55;cursor:default}
+.df-update-actions button:hover:not(:disabled),.df-update-now:hover:not(:disabled){border-color:var(--df-sigil)}
+.df-update-status{margin:.32rem 0 0;font-size:.7rem;line-height:1.35;overflow-wrap:anywhere}
+.df-update-dialog{max-inline-size:min(21rem,calc(100% - 1rem));border:1px solid var(--df-line)}
+.df-update-dialog button{min-height:44px;min-width:44px}
+/* When manual details are open, the shortcut is still reachable without
+   overlaying content or adding a floating panel. */
+@container diner-colophon (max-width:520px){.df-update-strip{justify-content:center}}

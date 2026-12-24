@@ -172,17 +172,28 @@ export function DinerUpdatePanel(){
    replaceCurrent();
   }finally{stop();}
  }
- return <details className="df-update" aria-label="App updates">
-  <summary>App updates</summary><p className="df-update-build">Build <code>{BUILD.slice(0,8)}</code></p>
-  <div className="df-update-actions">
-   <button type="button" onClick={()=>void check()} disabled={busy}>Check for updates</button>
-   {(latest||waiting)&&!active&&<button type="button" disabled={busy} onClick={()=>void install()}>Install update</button>}
-   {forceReady&&<button type="button" disabled={busy} onClick={()=>void force()}>Force update</button>}
-   <button type="button" onClick={()=>void reload()} disabled={busy||waiting||Boolean(latest&&!active&&supported)}>Reload</button>
-  </div><p role="status" className="df-update-status" aria-live="polite">{status}</p>
+ // The lifecycle and all guarded actions above stay identical. Only the
+ // presentation is compact: close-by-default disclosure, quiet status and an
+ // eligible shortcut which invokes the same existing guarded action.
+ const ready=forceReady||active;
+ const chip=busy?(ready?'Updating…':'Checking…'):active?'Reload ready':forceReady?'Update ready':waiting||latest?'Update pending':status.startsWith('You have the latest')?'Up to date':status.startsWith('Could not')?'Check failed':'Automatic';
+ return <div className="df-update-strip" data-ready={ready?'true':'false'}>
+  <details className="df-update" aria-label="App updates">
+   <summary aria-label={"App updates, "+chip}><span className="df-update-chip"><i aria-hidden="true" data-ready={ready?'true':'false'}/><span>App updates</span><span className="df-update-chip-state" aria-live="polite">{chip}</span></span></summary>
+   <div className="df-update-menu">
+    <p className="df-update-build">Build <code>{BUILD.slice(0,8)}</code><span>Automatic when safe</span></p>
+    <div className="df-update-actions">
+     <button type="button" aria-label="Check for updates" onClick={()=>void check()} disabled={busy}>Check</button>
+     {(latest||waiting)&&!active&&<button type="button" aria-label="Install update" disabled={busy} onClick={()=>void install()}>Install</button>}
+     {forceReady&&<button type="button" aria-label="Force update" disabled={busy} onClick={()=>void force()}>Force</button>}
+     <button type="button" onClick={()=>void reload()} disabled={busy||waiting||Boolean(latest&&!active&&supported)}>Reload</button>
+    </div><p role="status" className="df-update-status" aria-live="polite">{status}</p>
+   </div>
+  </details>
+  {ready&&<button className="df-update-now" type="button" disabled={busy||waiting&&active} onClick={()=>void(active?reload():force())}>{active?'Reload now':'Update now'}</button>}
   <dialog ref={dialog} data-diner-force-dialog onCancel={e=>e.preventDefault()} className="df-update-dialog rounded-lg p-5 max-w-sm bg-white text-slate-950 dark:bg-slate-900 dark:text-white">
    <h2 className="text-lg font-bold">Updating this kitchen</h2><p role="status" className="py-3">{lockText}</p>
    {lockReady?<button type="button" disabled={busy} onClick={()=>void reload()}>Reload DinerForged</button>:<button type="button" disabled={busy} onClick={()=>void recheck()}>Check activation again</button>}
   </dialog>
- </details>;
+ </div>;
 }

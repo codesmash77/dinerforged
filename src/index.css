@@ -168,3 +168,20 @@ html.dark .text-culinary-600 { color: var(--df-energy); }
 #root main .df-archive-index h2 { font-family:'Diner Editorial',Georgia,serif; }
 #root main :where(.df-archive-add,.df-recipe-open) { touch-action:manipulation; }
 @media(max-width:640px){#root main .df-archive-hero h1{font-size:clamp(2.45rem,10vw,3.65rem)}}
+
+/* Stronger interactive boundaries, not heavier decorative card borders.
+   On warm opaque paper #887465 gives ≥4:1 against the exact light
+   canvas/panel; dark #8d7565 gives ≥4:1 against charcoal. Active controls
+   keep the original accent and icons, and touch targets do not shrink. */
+:root { --df-control-edge:#887465; }
+html.dark { --df-control-edge:#8d7565; }
+#root .df-archive-search,
+#root .df-archive-filters button:not([aria-pressed="true"]),
+#root .df-recipe-card[data-custom="true"] .df-recipe-actions button,
+#root .df-context-action,
+#root .df-timer-trigger,
+#root .df-update-actions button { border-color:var(--df-control-edge); }
+#root .df-archive-filters button { min-height:44px; min-width:44px; }
+/* Preserve a non-color-only pressed state (filled bookmark) while replacing
+   low-contrast yellow on solid parchment custom-card action rails. */
+#root .df-recipe-card[data-custom="true"] .df-recipe-actions button[aria-pressed="true"] svg { color:var(--df-energy);fill:var(--df-energy); }

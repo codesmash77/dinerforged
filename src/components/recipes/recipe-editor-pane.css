@@ -1,0 +1,16 @@
+/* One bounded scrolling pane. Keep the modal header visible inside even a
+   short resized browser tile; the editor remains wholly inside that tile. */
+.df-recipe-editor{--df-editor-gutter:clamp(.5rem,2vw,1rem);box-sizing:border-box;padding:var(--df-editor-gutter);overflow:hidden;overscroll-behavior:contain}
+.df-recipe-editor-panel{display:flex;flex-direction:column;min-width:0;max-height:calc(100dvh - 2 * var(--df-editor-gutter));padding:clamp(.75rem,2.5vw,1.5rem);margin:0;overflow:hidden}
+.df-recipe-editor-heading{flex:none;gap:.5rem;padding-bottom:.5rem;min-width:0}
+.df-recipe-editor-heading h2{min-width:0;overflow-wrap:anywhere}
+.df-recipe-editor-close{display:grid;place-items:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px}
+.df-recipe-editor-form{flex:1 1 auto;min-height:0;min-width:0;margin-top:.6rem;padding-inline-end:.35rem;padding-block:.15rem .35rem;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:.5rem}
+.df-recipe-editor-form :is(input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),select,button){min-height:44px}
+.df-recipe-editor-form button{min-width:44px}
+.df-recipe-editor-form :is(input,textarea,select):not([type="file"]){max-width:100%;box-sizing:border-box}
+.df-recipe-editor-actions,.df-recipe-editor-action-group{flex-wrap:wrap;gap:.5rem;min-width:0}
+.df-recipe-editor-action-group{justify-content:flex-end}
+.df-recipe-editor-actions button{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:420px){.df-recipe-editor-actions,.df-recipe-editor-action-group{width:100%;justify-content:stretch}.df-recipe-editor-action-group>button{flex:1 1 44%}.df-recipe-editor-heading h2{font-size:1.1rem;line-height:1.25}}
+@media(max-height:420px){.df-recipe-editor-panel{padding:clamp(.5rem,2vw,.8rem)}.df-recipe-editor-heading h2{font-size:1.1rem;line-height:1.25}.df-recipe-editor-form{margin-top:.35rem}}
