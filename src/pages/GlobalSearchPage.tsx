@@ -158,7 +158,7 @@ export const GlobalSearchPage: React.FC = () => {
               >
                 <div className="relative h-48 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
                   <img
-                    src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover}
+                    src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover} referrerPolicy="no-referrer"
                     alt={recipe.title}
                     className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                   />

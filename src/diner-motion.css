@@ -110,3 +110,9 @@
   .df-planner-dialog[open]{animation:df-overlay-settle var(--df-move-medium) var(--df-move-out);}
   .df-planner-dialog[open]::backdrop{animation:df-overlay-veil 185ms ease-out;}
 }
+
+@media(prefers-reduced-motion:reduce){
+ #root .df-colophon .df-seal-ember{animation:df-gentle-seal 8s ease-in-out infinite alternate!important;animation-duration:8s!important;animation-iteration-count:infinite!important;transform:none;}
+ #root .df-colophon[data-motion-visible="false"] .df-seal-ember{animation-play-state:paused!important;}
+ @keyframes df-gentle-seal{from{opacity:.65;}to{opacity:1;}}
+}

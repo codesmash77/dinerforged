@@ -13,7 +13,7 @@ export function LegalContent({ type, heading = 'h2' }: { type: LegalType; headin
       {isPrivacy ? (
         <>
           <div>
-            <p>Last updated: October 2026</p>
+            <p>Last updated: December 2026</p>
             <p>
               Dinerforged ("we", "our", or "us") respects your privacy. This Privacy Policy explains how our Progressive Web Application handles your information when you use our local-first culinary application and optional Google Drive cloud sync features.
             </p>
@@ -36,8 +36,13 @@ export function LegalContent({ type, heading = 'h2' }: { type: LegalType; headin
           <div>
             <SectionHeading>3. Third-Party AI Services</SectionHeading>
             <p>
-              When utilizing optional AI features (such as the AI Chef or Recipe OCR parser), the online request forwards your question or recipe input to the configured OpenRouter service. Local Chef tips, structured/clear spoken text parsing, and offline reference dish templates do not use this service. A local reference recipe is selected by you, not detected from the photo. If you choose Cloud reply or online recipe extraction, avoid including personal information. OpenRouter’s terms govern its processing.
+              When utilizing optional AI features (such as the AI Chef or Recipe OCR parser), the online request forwards your question or recipe input to the configured OpenRouter service. Local Chef tips, structured/clear spoken text parsing, and offline reference dish templates do not use this service. A local reference recipe is selected by you, not detected from the photo. If you choose Cloud reply or online recipe extraction, avoid including personal information. OpenRouter’s terms govern its processing. For written or plated photo analysis, only the locally re-encoded visible image is sent through DinerForged’s recipe service; the original file, filename and embedded photo metadata are not included. Visible text or personal details in the image can still be transmitted. Selecting a photo alone does not send it.
             </p>
+          </div>
+          <div>
+            <SectionHeading>4. Optional online sources and voice</SectionHeading>
+            <p>Explore sends the search text you enter to TheMealDB and loads selected recipe results. Recipe cover images may be loaded from TheMealDB or Unsplash; those hosts receive normal network information such as your IP address. Cover images use no-referrer requests. Legacy backup cover URLs outside the supported providers are not automatically loaded; their data remains in your recipe backup.</p>
+            <p>Speech recognition starts only when you choose voice input or hands-free controls. Your browser or operating system handles microphone permission and recognition, and may send audio to its own speech service under its privacy terms. DinerForged does not upload raw audio itself; the resulting transcript can be processed locally or sent to the optional online recipe service only by your explicit choice.</p>
           </div>
         </>
       ) : (

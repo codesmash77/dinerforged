@@ -50,7 +50,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
 
   return (
     <div
-      className="df-recipe-card group relative flex flex-col overflow-hidden"
+      className="df-recipe-card group relative flex flex-col overflow-hidden" data-custom={recipe.isCustom ? "true" : "false"}
     >
       <button
         type="button"
@@ -66,7 +66,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           onError={fallbackRecipeCover}
           alt=""
           className="h-full w-full object-cover"
-          loading="lazy"
+          loading="lazy" referrerPolicy="no-referrer"
         />
 
         {/* Top Badges */}
@@ -82,20 +82,22 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           )}
         </div>
 
-        {/* Bookmark & Actions */}
-        <div className="df-recipe-actions absolute top-3 right-3 z-20 flex items-center gap-1">
+      </div>
+
+      {/* Bookmark & Actions */}
+      <div className="df-recipe-actions z-20 flex items-center" role="group" aria-label={"Actions for "+recipe.title}>
           {recipe.isCustom && (
             <>
               <button
                 onClick={handleEdit}
-                aria-label="Edit Recipe"
+                aria-label={"Edit Recipe: "+recipe.title}
                 className="rounded-full bg-slate-900/70 p-2 text-white hover:bg-slate-900 backdrop-blur-md transition-colors"
               >
                 <Edit className="h-4 w-4" />
               </button>
               <button
                 onClick={handleDelete}
-                aria-label="Delete Recipe"
+                aria-label={"Delete Recipe: "+recipe.title}
                 className="rounded-full bg-slate-900/70 p-2 text-red-400 hover:bg-red-600 hover:text-white backdrop-blur-md transition-colors"
               >
                 <Trash2 className="h-4 w-4" />
@@ -104,7 +106,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           )}
           <button
             onClick={handleBookmark}
-            aria-label="Bookmark Recipe"
+            aria-label={"Bookmark Recipe: "+recipe.title}
             aria-pressed={displayedBookmark}
             aria-busy={pendingBookmark!==null}
             disabled={pendingBookmark!==null}
@@ -113,8 +115,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           >
             <Bookmark className={`h-4 w-4 ${displayedBookmark ? 'fill-amber-400 text-amber-400' : ''}`} />
           </button>
-        </div>
-
       </div>
 
       <div className="df-recipe-heading">

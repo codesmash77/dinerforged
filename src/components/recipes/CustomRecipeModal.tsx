@@ -1,3 +1,4 @@
+import { recipeCover, fallbackRecipeCover } from '../../utils/recipeCover';
 import { KitchenConflictBanner } from '../pwa/KitchenConflictBanner';
 import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
 import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
@@ -369,7 +370,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
             <div className="flex items-center gap-4">
               {imageUrl ? (
                 <div className="relative w-32 h-20 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700">
-                  <img src={imageUrl} alt="Recipe Preview" className="w-full h-full object-cover" />
+                  <img src={recipeCover(imageUrl)} onError={fallbackRecipeCover} referrerPolicy="no-referrer" alt="Recipe Preview" className="w-full h-full object-cover" />
                   <button
                     type="button"
                     onClick={() => setImageUrl('')}
@@ -394,14 +395,14 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddIngredient}
-                className="flex items-center gap-1 text-xs font-medium text-culinary-600 hover:text-culinary-500 dark:text-culinary-400"
+                className="flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-culinary-600 hover:text-culinary-500 dark:text-culinary-400"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Ingredient
               </button>
             </div>
             <div className="space-y-2">
               {ingredients.map((ing, index) => (
-                <div key={ing.id} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center">
+                <div key={ing.id} className="grid grid-cols-2 sm:grid-cols-[minmax(0,4fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,3fr)_44px] gap-2 items-center">
                   <input
                     type="text"
                     aria-label={`Ingredient ${index + 1} name`}
@@ -409,7 +410,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                     maxLength={300}
                     value={ing.name}
                     onChange={(e) => handleIngredientChange(ing.id, 'name', e.target.value)}
-                    className="col-span-2 sm:col-span-4 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-2 sm:col-span-1 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   />
                   <input
                     type="number"
@@ -422,13 +423,13 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                       const val = e.target.value;
                       handleIngredientChange(ing.id, 'amount', val === '' ? '' : parseFloat(val));
                     }}
-                    className="col-span-1 sm:col-span-2 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-1 sm:col-span-1 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   />
                   <select
                     aria-label={`Ingredient ${index + 1} unit`}
                     value={ing.unit}
                     onChange={(e) => handleIngredientChange(ing.id, 'unit', e.target.value as MeasurementUnit)}
-                    className="col-span-1 sm:col-span-2 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-1 sm:col-span-1 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   >
                     {MEASUREMENT_UNITS.map((u) => (
                       <option key={u} value={u}>{u}</option>
@@ -438,7 +439,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                     aria-label={`Ingredient ${index + 1} category`}
                     value={ing.category}
                     onChange={(e) => handleIngredientChange(ing.id, 'category', e.target.value as IngredientCategory)}
-                    className="col-span-1 sm:col-span-3 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="col-span-1 sm:col-span-1 min-h-11 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   >
                     {INGREDIENT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>{cat}</option>
@@ -448,7 +449,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                     type="button"
                     onClick={() => handleRemoveIngredient(ing.id)}
                     aria-label={`Remove ingredient ${index + 1}`}
-                    className="col-span-1 min-h-11 min-w-0 text-red-400 hover:text-red-600 flex items-center justify-center"
+                    className="col-span-1 min-h-11 min-w-11 text-red-400 hover:text-red-600 flex items-center justify-center"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -464,7 +465,7 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddInstruction}
-                className="flex items-center gap-1 text-xs font-medium text-culinary-600 hover:text-culinary-500 dark:text-culinary-400"
+                className="flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-culinary-600 hover:text-culinary-500 dark:text-culinary-400"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Step
               </button>
@@ -481,14 +482,15 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                     placeholder={`Step ${idx + 1} instructions...`}
                     value={step.text}
                     onChange={(e) => handleInstructionChange(step.id, e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 p-2.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white resize-none"
+                    className="flex-1 min-w-0 min-h-[140px] rounded-lg border border-slate-300 p-2.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white resize-none"
                   />
                   <div className="flex flex-col gap-1 mt-1">
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => handleMoveInstruction(idx, 'up')}
-                      className="p-1 text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                      aria-label={`Move step ${idx + 1} up`}
+                      className="grid h-11 w-11 place-items-center text-slate-400 hover:text-slate-600 disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -496,14 +498,16 @@ export const CustomRecipeModal: React.FC<CustomRecipeModalProps> = ({
                       type="button"
                       disabled={idx === instructions.length - 1}
                       onClick={() => handleMoveInstruction(idx, 'down')}
-                      className="p-1 text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                      aria-label={`Move step ${idx + 1} down`}
+                      className="grid h-11 w-11 place-items-center text-slate-400 hover:text-slate-600 disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRemoveInstruction(step.id)}
-                      className="p-1 text-slate-400 hover:text-red-500 transition-colors"
+                      aria-label={`Remove step ${idx + 1}`}
+                      className="grid h-11 w-11 place-items-center text-slate-400 hover:text-red-500 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

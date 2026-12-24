@@ -102,7 +102,7 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-lg bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                   <img
-                    src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover}
+                    src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover} referrerPolicy="no-referrer"
                     alt=""
                     className="h-full w-full object-cover"
                   />

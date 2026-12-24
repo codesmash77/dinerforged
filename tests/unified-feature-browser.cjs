@@ -11,7 +11,7 @@ const base=process.env.DF_URL||'http://127.0.0.1:4287';
   assert.equal(await p.title(),'DinerForged');assert.equal(await p.locator('link[type="image/svg+xml"][rel="icon"]').getAttribute('href'),'/forge-icon.svg?v=3');
   const manifest=await p.evaluate(()=>fetch('/manifest.webmanifest').then(r=>r.json()));assert(manifest.icons.every(i=>i.src.endsWith('?v=3')));
   const first=p.locator('.df-recipe-card').first(),name=await first.locator('h3').innerText();await p.getByPlaceholder('Search recipes or ingredients').fill(name);assert.equal(await p.locator('.df-recipe-card').count(),1);await p.getByPlaceholder('Search recipes or ingredients').fill('');
-  await first.getByRole('button',{name:'Bookmark Recipe'}).click();await p.waitForFunction(()=>document.querySelector('.df-recipe-card [aria-label="Bookmark Recipe"]')?.getAttribute('aria-pressed')==='true');
+  await first.getByRole('button',{name:'Bookmark Recipe'}).click();await p.waitForFunction(()=>document.querySelector('.df-recipe-card [aria-label^="Bookmark Recipe:"]')?.getAttribute('aria-pressed')==='true');
   // Real SPA flow, not hard navigation while a guarded write is pending.
   if(width<768){await p.getByRole('button',{name:'Menu',exact:true}).click();await p.getByRole('link',{name:'Favorites',exact:true}).last().click();}else await p.getByRole('link',{name:'Favorites',exact:true}).first().click();
   await p.getByRole('heading',{name:'Favorite Recipes'}).waitFor();await p.getByRole('button',{name,exact:true}).click();

@@ -6,12 +6,10 @@ import type { Ingredient, IngredientCategory, MeasurementUnit } from '../../type
 import { readSessionDraft,writeSessionDraft,clearSessionDraft,isImportSession } from '../../utils/recipeDraftSession';
 import { localDishTemplates,searchDishTemplates } from '../../utils/localDishTemplates';
 import { RecipeVoiceDictation } from './RecipeVoiceDictation';
+import { prepareRecipePhoto, RECIPE_PHOTO_MIMES } from '../../utils/recipePhoto';
 
-const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
-const MAX_CAMERA_BYTES = 15 * 1024 * 1024;
-const MAX_CAMERA_PIXELS = 40_000_000;
 const MAX_TEXT = 12_000;
-const MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MIME_TYPES = RECIPE_PHOTO_MIMES;
 type Draft = {
   title: string;
   cuisine: string;
@@ -79,48 +77,6 @@ function parseDraft(payload: unknown, units: MeasurementUnit[], categories: Ingr
     ingredients, instructions: instructions as string[], missing };
 }
 
-async function photoDataUrl(file: File, dish = false): Promise<string> {
-  const max = dish ? MAX_CAMERA_BYTES : MAX_PHOTO_BYTES;
-  if (!MIME_TYPES.includes(file.type) || file.size === 0 || file.size > max) {
-    throw new Error(dish ? 'Choose a JPG, PNG, or WebP photo up to 15 MB.' : 'Choose a JPG, PNG, or WebP photo no larger than 3 MB.');
-  }
-  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  const jpeg = file.type === 'image/jpeg' && head[0] === 255 && head[1] === 216 && head[2] === 255;
-  const png = file.type === 'image/png' && [137,80,78,71,13,10,26,10].every((byte, index) => head[index] === byte);
-  const webp = file.type === 'image/webp' && String.fromCharCode(...head.slice(0, 4)) === 'RIFF' &&
-    String.fromCharCode(...head.slice(8, 12)) === 'WEBP';
-  if (!jpeg && !png && !webp) throw new Error('This file does not match its photo type. Choose a valid JPG, PNG, or WebP.');
-  // Re-encode a camera photo locally before any network request to strip metadata.
-  // Keep recipe document photos unchanged for OCR legibility.
-  if (dish) {
-    let bitmap: ImageBitmap;
-    try { bitmap = await createImageBitmap(file); }
-    catch { throw new Error('Could not decode this dish photo. Choose another image.'); }
-    try {
-      const width = bitmap.width;
-      const height = bitmap.height;
-      if (!width || !height || width * height > MAX_CAMERA_PIXELS) throw new Error('This photo is too large to process safely.');
-      const scale = Math.min(1, 1280 / Math.max(width, height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not prepare photo for import.');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const encoded = canvas.toDataURL('image/jpeg', 0.85);
-      if (encoded.length > 2_900_000) throw new Error('This photo remains too large. Try a smaller picture.');
-      return encoded;
-    } finally { bitmap.close(); }
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => typeof reader.result === 'string'
-      ? resolve(reader.result) : reject(new Error('Could not read this photo.'));
-    reader.onerror = () => reject(new Error('Could not read this photo.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function RecipeDraftImport({ apply, units, categories }: {
   apply: (draft: Draft) => void;
   units: MeasurementUnit[];
@@ -163,7 +119,7 @@ export function RecipeDraftImport({ apply, units, categories }: {
     const selected=localDishTemplates.find(item=>item.id===templateId);if(!selected)return;
     const controller=new AbortController();active.current=controller;setPending(true);setError('');
     try{
-      const coverImage=photo?await photoDataUrl(photo,true):undefined;
+      const coverImage=photo?await prepareRecipePhoto(photo,true):undefined;
       if(active.current!==controller)return;
       const next=parseDraft({recipe:selected},units,categories,true);next.source='dish-template';next.coverImage=coverImage;
       setDraft(next);
@@ -189,19 +145,19 @@ export function RecipeDraftImport({ apply, units, categories }: {
     active.current = controller;
     setPending(true);
     setError('');
-    const previousDraft=forceCloud||kind==='dish'?draft:null;
-    if(!previousDraft)setDraft(null);
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
       const body = kind !== 'text'
-        ? photo ? { imageBase64: await photoDataUrl(photo, kind === 'dish'), ...(kind === 'dish' ? { intent: 'plated-dish', dishHint: dishHint.trim() } : {}) } : undefined
+        ? photo ? { imageBase64: await prepareRecipePhoto(photo, kind === 'dish'), ...(kind === 'dish' ? { intent: 'plated-dish', dishHint: dishHint.trim() } : {}) } : undefined
         : text.length >= 20 && text.length <= MAX_TEXT ? { rawText: text } : undefined;
+      if (active.current !== controller) return;
+      if (controller.signal.aborted) throw new Error("Photo preparation timed out.");
       if (!body) throw new Error(kind !== 'text' ? 'Choose a photo first.' : 'Enter 20–12,000 characters of recipe text.');
       const response = await fetch('/.netlify/functions/parse-recipe', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body), signal: controller.signal,
       });
-      if (response.status === 429) throw new Error(kind==='dish'?'Online recipe extraction is busy. Choose an offline reference recipe above. Your photo and any existing draft are kept.':'Recipe extraction is busy. Try again later or enter the recipe manually.');
+      if (response.status === 429) throw new Error(kind==='dish'?'Online recipe extraction is busy. Choose an offline reference recipe above. Your photo and any existing draft are kept.':'Recipe extraction is busy. Any existing draft is kept. Try again later or enter the recipe manually.');
       if (!response.ok) throw new Error(kind==='dish'?'Online photo extraction is unavailable. Use an offline reference recipe or edit manually.':'Recipe extraction is unavailable. You can still enter the recipe manually.');
       const data: unknown = await response.json().catch(() => undefined);
       if (kind === 'dish' && object(data)?.source !== 'estimated-dish') throw new Error('A dish estimate was not returned. Try again or start a manual recipe.');
@@ -212,10 +168,9 @@ export function RecipeDraftImport({ apply, units, categories }: {
         setDraft(next);
       }
     } catch (reason) {
-      if (!controller.signal.aborted || active.current === controller) {
-        if(previousDraft)setDraft(previousDraft);
+      if (active.current === controller) {
         setError(controller.signal.aborted
-          ? 'Recipe extraction timed out. Try again or enter the recipe manually.'
+          ? 'Recipe extraction timed out. Any existing draft is kept. Try again or enter the recipe manually.'
           : reason instanceof TypeError ? 'Could not reach recipe extraction. Enter the recipe manually or try again when online.'
           : reason instanceof Error ? reason.message : 'Recipe extraction is unavailable. You can still enter the recipe manually.');
       }
@@ -262,11 +217,12 @@ export function RecipeDraftImport({ apply, units, categories }: {
                 <p className="text-xs">The photo is resized on this device, stripping metadata. The captured photo can become your editable recipe cover. Online photo analysis is an estimate, not the original. Local template selection below does not upload the photo.</p>
               </>}
               {kind==='dish'&&<section className="space-y-2 rounded-lg border border-slate-300 p-3 dark:border-slate-700" aria-label="Local dish template fallback"><h3 className="text-sm font-semibold">Offline reference recipe · {localDishTemplates.length} options</h3><p className="text-xs">Select a recipe that resembles your photo. This is a standard starting recipe, not visual identification, AI or a claim about actual ingredients. If you choose a photo, it stays on your device and becomes the cover. You can also use a reference without a photo.</p><label className="block text-xs">Find a reference recipe<input value={templateQuery} onChange={e=>{setTemplateQuery(e.target.value);setTemplateId('');}} className="mt-1 block w-full rounded border p-2 dark:bg-slate-800" placeholder="e.g. caprese, rice, pancakes" /></label><label className="block text-xs">Choose reference recipe<select value={templateId} onChange={e=>setTemplateId(e.target.value)} className="mt-1 block w-full rounded border p-2 dark:bg-slate-800"><option value="">Choose a recipe</option>{searchDishTemplates(templateQuery).map(t=><option key={t.id} value={t.id}>{t.title} · {t.cuisine}</option>)}</select></label>{!searchDishTemplates(templateQuery).length&&<p className="text-xs">No reference matches. Try a broader name or edit a manual recipe.</p>}<button type="button" disabled={pending||!templateId} onClick={()=>void useLocalTemplate()} className="min-h-11 rounded border border-slate-400 px-3 text-sm font-semibold disabled:opacity-50">Create local recipe draft</button></section>}
+              {kind==='photo'&&<p className="text-xs">Written recipe photos are locally re-encoded at higher resolution for legibility. The original file and embedded metadata are not uploaded. Selecting a file stays local; using Extract online sends the prepared visible image to OpenRouter through DinerForged. Avoid visible personal information. No photo is retained in this import session.</p>}
               {photo && <p className="break-all text-xs" role="status">Selected: {photo.name}</p>}
             </div>}
       </fieldset>
-      <button type="button" disabled={pending || recording || (!online && kind !== 'text')} onClick={() => void request()} className="rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
-        {pending ? 'Preparing draft…' : kind === 'dish' ? 'Generate estimated recipe online' : 'Generate recipe draft'}
+      <button type="button" disabled={pending || recording || (!online && kind !== 'text')} onClick={() => void request()} className="min-h-11 rounded bg-culinary-500 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
+        {pending ? 'Preparing draft…' : kind === 'dish' ? 'Generate estimated recipe online' : kind === 'photo' ? 'Extract written recipe online' : 'Generate recipe draft'}
       </button>
       {kind==='text'&&online&&<button type="button" disabled={pending||recording||rawText.trim().length<20} onClick={()=>void request(true)} className="ml-2 min-h-11 rounded border border-slate-400 px-3 py-2 text-sm font-semibold disabled:opacity-50">Refine with online AI</button>}
       {pending && <><p role="status" className="sr-only">Extracting recipe draft.</p><button type="button" className="ml-2 min-h-11 rounded border px-3 text-xs" onClick={()=>{const current=active.current;active.current=null;current?.abort();setPending(false);setError('Draft preparation canceled. Your local text and any existing draft are kept.');}}>Cancel draft preparation</button></>}
@@ -276,7 +232,7 @@ export function RecipeDraftImport({ apply, units, categories }: {
         {draft.coverImage&&<img src={draft.coverImage} alt="Your selected dish photo, local recipe cover" className="max-h-40 w-auto rounded border object-contain"/>}
         <p>{draft.source==='dish-template'?'Local reference recipe chosen by you, not detected from the photo. Quantities and timings come from the standard template, not your photographed dish; adjust for your recipe. Never rely on a photo for allergen safety.':kind === 'dish' ? 'AI-estimated recipe: the dish photo does not reveal hidden ingredients or exact quantities. Check each ingredient and step, and never rely on it for allergen safety.' : draft.source==='local-rules'||draft.source==='structured-local'?'Local rule-based draft (not AI). Check the captured words, quantities and steps.':'Online AI draft. Check the transcript, quantities and steps.'} Use this draft replaces the fields below without saving.</p>
         {draft.missing.length > 0 && <p role="status">Not supplied or uncertain: {draft.missing.join(', ')}. Review these fields before saving.</p>}
-        <button type="button" disabled={pending} className="rounded border border-slate-400 px-3 py-2 font-semibold disabled:opacity-50" onClick={() => { setReviewNote((draft.source==='dish-template'?'Local reference recipe chosen by you, not detected from the photo. Review example quantities, times and ingredients. ':kind === 'dish' ? 'Estimated from a plated dish. Check all ingredients and use your own judgment. ' : draft.source==='local-rules'||draft.source==='structured-local'?'Local rule-based draft (not AI). Review the captured fields. ':'Imported from the source. Review the filled fields. ') + (draft.missing.length ? 'Not supplied or uncertain: ' + draft.missing.join(', ') + '.' : '')); apply(draft); setDraft(null); setRawText(''); setPhoto(null); setDishHint(''); setExpanded(false); }}>
+        <button type="button" disabled={pending} className="min-h-11 rounded border border-slate-400 px-3 py-2 font-semibold disabled:opacity-50" onClick={() => { setReviewNote((draft.source==='dish-template'?'Local reference recipe chosen by you, not detected from the photo. Review example quantities, times and ingredients. ':kind === 'dish' ? 'Estimated from a plated dish. Check all ingredients and use your own judgment. ' : draft.source==='local-rules'||draft.source==='structured-local'?'Local rule-based draft (not AI). Review the captured fields. ':'Imported from the source. Review the filled fields. ') + (draft.missing.length ? 'Not supplied or uncertain: ' + draft.missing.join(', ') + '.' : '')); apply(draft); setDraft(null); setRawText(''); setPhoto(null); setDishHint(''); setExpanded(false); }}>
           Use this draft
         </button>
       </div>}

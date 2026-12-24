@@ -178,8 +178,25 @@
   pointer-events:none;
 }
 @media (hover:hover) { .df-recipe-card:hover .df-recipe-media img { transform:scale(1.045); } }
-.df-recipe-badges { max-width:calc(100% - 8rem); }
+.df-recipe-badges { max-width:calc(100% - 76px); }
+.df-recipe-card[data-custom="true"] .df-recipe-badges { max-width:calc(100% - 24px); }
+.df-recipe-actions{position:absolute;top:12px;right:12px;gap:8px;}
+.df-recipe-actions button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;flex:none;}
+.df-recipe-card[data-custom="true"] .df-recipe-actions{position:relative;inset:auto;justify-content:center;padding:6px 10px;border-bottom:1px solid var(--ra-edge);flex-wrap:wrap;}
+.df-recipe-card[data-custom="true"] .df-recipe-actions button{background:var(--ra-panel);color:var(--ra-ink);border:1px solid var(--ra-edge);border-radius:.35rem;}
+.df-recipe-card[data-custom="true"] .df-recipe-actions button:hover{border-color:var(--ra-violet);}
+.df-recipe-card[data-custom="true"] .df-recipe-actions button:nth-child(2){color:var(--ra-crimson);}
 .df-recipe-actions button { outline-offset: -2px !important; }
+/* The compact floating Top/timer cluster lives at the bottom right. Keep the
+   custom action rail to the left of it on the single-column phone layout.
+   In multi-column layouts a centered rail stays away from outer dock edges.
+   Scroll reveal reserves the lower floating-control zone without shrinking
+   any hit target, hiding utilities, or changing saved recipe state. */
+.df-recipe-card, .df-recipe-actions button { scroll-margin-block-end:calc(var(--df-float-bottom) + 52px); }
+@media(max-width:539px){
+ .df-recipe-card[data-custom="true"] .df-recipe-actions { justify-content:flex-start; }
+}
+
 .df-recipe-heading { padding:.75rem .85rem .45rem; }
 .df-recipe-heading h3 { font-size:clamp(1rem,2vw,1.36rem); font-weight:760; line-height:1.2; overflow-wrap:anywhere; }
 .df-recipe-meta { margin-top:auto; gap:.35rem .45rem; padding:.65rem .85rem; color:var(--ra-muted); border-top:1px solid var(--ra-edge); font-size:.73rem; font-weight:600; }
@@ -260,3 +277,9 @@
   .df-archive-filters::-webkit-scrollbar-thumb { background:var(--ra-violet); border-radius:999px; }
 }
 @media (pointer:coarse) { .df-archive-filters button { min-height:44px; } }
+
+@media(prefers-reduced-motion:reduce){
+ #root .df-archive-hero::before{animation:df-gentle-ink 12s ease-in-out infinite alternate!important;animation-duration:12s!important;animation-iteration-count:infinite!important;}
+ #root .df-archive-hero[data-motion-visible="false"]::before{animation-play-state:paused!important;}
+ @keyframes df-gentle-ink{from{opacity:.68;}to{opacity:.85;}}
+}
