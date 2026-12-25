@@ -18,6 +18,10 @@ def recipe(i):
  return {'id':f'synthetic-{i}','title':f'Synthetic recipe {i:04d}','cuisine':'Test','originStory':'Synthetic local fixture','culturalContext':'Synthetic local fixture','funFact':'None','prepTimeMinutes':0,'cookTimeMinutes':0,'baseServings':1,'difficulty':'Easy','ingredients':[{'id':f'ing-{i}','name':'Water','amount':1,'unit':'cup','category':'Beverages'}],'instructions':[{'id':f'step-{i}','stepNumber':1,'text':'Pour water.'}],'tags':[],'isCustom':True}
 def meal(n):
  return {'idMeal':str(n),'strMeal':f'Synthetic provider {n}','strArea':'Test','strCategory':'Test','strInstructions':'Pour water.','strIngredient1':'Water','strMeasure1':'1 cup'}
+def mealdb_only(page):
+ page.get_by_role('checkbox',name='Forkue',exact=False).uncheck()
+ page.get_by_role('checkbox',name='Wikibooks Cookbook',exact=False).uncheck()
+ page.get_by_role('checkbox',name='Open Recipe Corpus',exact=False).uncheck()
 with sync_playwright() as w:
  b=w.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=2'])
  try:
@@ -35,13 +39,13 @@ with sync_playwright() as w:
     if parse_qs(u.query).get('i')==['2']:return r.fulfill(status=500,body='')
     return r.fulfill(status=200,json={'meals':[meal(3)]})
    removed.append(r.request.url);return r.abort()
-  c.route('**/*',intercept);p.goto(origin+'/explore');p.get_by_role('heading',name='Global Recipe Search').wait_for()
+  c.route('**/*',intercept);p.goto(origin+'/explore');p.get_by_role('heading',name='Global Recipe Search').wait_for();mealdb_only(p)
   search=p.get_by_role('textbox',name='Search recipes or ingredients worldwide')
   search.fill('partial');p.get_by_role('button',name='Search',exact=True).click()
   p.get_by_text('Some provider results could not be retrieved.',exact=False).wait_for();assert p.get_by_role('heading',name='Synthetic provider 1').is_visible();assert p.get_by_role('heading',name='Synthetic provider 3').is_visible()
   assert len(calls)==4
   card=p.get_by_role('heading',name='Synthetic provider 1').locator('xpath=../..')
-  assert card.get_by_text('Time, servings and difficulty: not provided.').is_visible()
+  assert card.get_by_text('Time, servings and difficulty: not provided.',exact=False).is_visible()
   card.get_by_role('button',name='Review and import').click()
   form=card.get_by_role('form',name='Review recipe before import')
   form.get_by_role('button',name='Save reviewed recipe').click();form.get_by_role('alert').wait_for()
@@ -52,8 +56,8 @@ with sync_playwright() as w:
   stored=p.evaluate("()=>JSON.parse(localStorage.getItem('dinerforged-v2-storage')).state.customRecipes.find(r=>r.id==='mealdb-1')")
   assert [stored['prepTimeMinutes'],stored['cookTimeMinutes'],stored['baseServings'],stored['difficulty']]==[0,5,2,'Easy']
   mode['name']='outage';search.fill('outage');p.get_by_role('button',name='Search',exact=True).click();p.get_by_text('Could not complete the recipe search.',exact=False).wait_for()
-  assert not p.get_by_text('No recipes found',exact=False).is_visible()
-  mode['name']='empty';search.fill('empty');p.get_by_role('button',name='Search',exact=True).click();p.get_by_text('No recipes found for',exact=False).wait_for()
+  assert not p.get_by_text('No recipes or references found',exact=False).is_visible()
+  mode['name']='empty';search.fill('empty');p.get_by_role('button',name='Search',exact=True).click();p.get_by_text('No recipes or references found for',exact=False).wait_for()
   mode['name']='cancel';search.fill('cancel me');p.get_by_role('button',name='Search',exact=True).click();p.get_by_role('button',name='Cancel search').wait_for();search.fill('new input');p.get_by_role('button',name='Cancel search').wait_for(state='hidden')
   for r in pending:
    try:r.fulfill(status=200,json={'meals':[meal(99)]})
@@ -64,7 +68,7 @@ with sync_playwright() as w:
   # Actual overlapping same-identity imports from two independently reviewed forms.
   c=b.new_context(viewport={'width':390,'height':844},service_workers='block');mode['name']='partial';c.route('**/*',intercept);p=c.new_page();q=c.new_page()
   for page,minutes in [(p,5),(q,9)]:
-   page.goto(origin+'/explore');page.get_by_role('heading',name='Global Recipe Search').wait_for()
+   page.goto(origin+'/explore');page.get_by_role('heading',name='Global Recipe Search').wait_for();mealdb_only(page)
    page.get_by_role('textbox',name='Search recipes or ingredients worldwide').fill('concurrent');page.get_by_role('button',name='Search',exact=True).click()
    card=page.get_by_role('heading',name='Synthetic provider 1').locator('xpath=../..');card.get_by_role('button',name='Review and import').click();form=card.get_by_role('form',name='Review recipe before import');form.get_by_label('Prep minutes').fill('0');form.get_by_label('Cook minutes').fill(str(minutes));form.get_by_label('Servings').fill('2');form.get_by_label('Difficulty').select_option('Easy')
   # Hold existing application write lock so both reviewed submissions overlap.
@@ -81,7 +85,7 @@ with sync_playwright() as w:
   # and local text aid. The ordinary existing manual editor is not disabled.
   c=b.new_context(viewport={'width':390,'height':844},service_workers='block',accept_downloads=True)
   c.add_init_script("Object.defineProperty(navigator,'locks',{configurable:true,value:undefined})")
-  mode['name']='partial';c.route('**/*',intercept);p=c.new_page();p.goto(origin+'/explore');p.get_by_role('heading',name='Global Recipe Search').wait_for()
+  mode['name']='partial';c.route('**/*',intercept);p=c.new_page();p.goto(origin+'/explore');p.get_by_role('heading',name='Global Recipe Search').wait_for();mealdb_only(p)
   p.get_by_role('textbox',name='Search recipes or ingredients worldwide').fill('no locks');p.get_by_role('button',name='Search',exact=True).click()
   card=p.get_by_role('heading',name='Synthetic provider 1').locator('xpath=../..');card.get_by_role('button',name='Review and import').click()
   form=card.get_by_role('form',name='Review recipe before import');form.get_by_text('Safe cookbook import is unavailable',exact=False).wait_for()
