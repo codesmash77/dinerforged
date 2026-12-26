@@ -20,13 +20,14 @@ for(const dir of ['src','public','shared','netlify','scripts'])hashFolder(dir);
 for(const file of ['vite.config.ts','index.html','package.json','package-lock.json','netlify.toml']){
  hash.update(file+'\0');hash.update(readFileSync(file));hash.update('\0');
 }
+const previous=JSON.parse(readFileSync('scripts/update-base.json','utf8'));if(!/^[a-f0-9]{16}$/.test(previous.previous)||previous.schema!==5)throw Error('Invalid exact updater predecessor');
 const release=hash.digest('hex').slice(0,16);
 
 export default defineConfig({
   define: { __DINER_BUILD__: JSON.stringify(release) },
   plugins: [
     react(),
-    { name:'diner-release-manifest', transformIndexHtml(){return [{tag:'meta',attrs:{name:'diner-build',content:release},injectTo:'head'}];}, generateBundle(){this.emitFile({type:'asset',fileName:'version.json',source:JSON.stringify({build:release})+'\n'});} },
+    { name:'diner-release-manifest', transformIndexHtml(){return [{tag:'meta',attrs:{name:'diner-build',content:release},injectTo:'head'}];}, generateBundle(){this.emitFile({type:'asset',fileName:'version.json',source:JSON.stringify({build:release,schema:previous.schema,previous:previous.previous})+'\n'});} },
     VitePWA({
       // Leave an update waiting while this kitchen session is open. It
       // activates after the old app is closed, not halfway through cooking.

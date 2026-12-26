@@ -125,10 +125,11 @@ async function installStatus(source,hint){
 self.addEventListener('message',event=>{
  const data=event.data,port=event.ports?.[0];
  if(!port||!data||typeof data.type!=='string')return;
- if(data.type==='dinerforged-build-info'){port.postMessage({build:VERSION});return;}
+ if(data.type==='dinerforged-build-info'){port.postMessage({build:VERSION,schema:5});return;}
  if(data.type==='dinerforged-handoff-active'){event.waitUntil((async()=>{try{const marker=await loadTransition();const intact=await verifyInstalledShell();if(!intact)await markInvalid();port.postMessage({ok:(!marker||marker.phase==='active')&&intact,build:VERSION})}catch{port.postMessage({ok:false,build:VERSION})}})());return;}
- if(data.type==='dinerforged-handoff-preflight'){event.waitUntil((async()=>{try{const source=event.source,url=new URL(source?.url||''),windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});const ok=data.target===VERSION&&source?.type==='window'&&url.origin===self.location.origin&&ownWindowPath.has(url.pathname)&&windows.some(c=>c.id===source.id)&&!await readCohort(CACHE)&&await verifyInstalledShell();port.postMessage({ok,build:VERSION,bridge:BRIDGE_ID,scope:BRIDGE_SCOPE});}catch{port.postMessage({ok:false,build:VERSION});}})());return;}
- if(!['dinerforged-update-preflight','dinerforged-install-update'].includes(data.type))return;
+ if(data.type==='dinerforged-handoff-preflight'){event.waitUntil((async()=>{try{const source=event.source,url=new URL(source?.url||''),windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});const previous=__DINER_PREVIOUS__,active=await activeWorkerBuild(),ok=data.target===VERSION&&active===previous&&(data.current===undefined||data.current===previous)&&(data.schema===undefined||data.schema===5)&&source?.type==='window'&&source.visibilityState==='visible'&&url.origin===self.location.origin&&ownWindowPath.has(url.pathname)&&windows.length===1&&windows[0].id===source.id&&windows[0].visibilityState==='visible'&&!await readCohort(CACHE)&&await verifyInstalledShell();port.postMessage({ok,build:VERSION,bridge:BRIDGE_ID,scope:BRIDGE_SCOPE,schema:5});}catch{port.postMessage({ok:false,build:VERSION});}})());return;}
+ if(data.type==='dinerforged-install-update'){port.postMessage({accepted:false,reason:'unsupported'});return;}
+ if(!['dinerforged-update-preflight','dinerforged-install-explicit-v2'].includes(data.type))return;
  event.waitUntil(serial(async()=>{
   const first=await installStatus(event.source,data.activeBuild);
   if(data.type==='dinerforged-update-preflight'){port.postMessage({build:first.build,canInstall:first.canInstall,reason:first.reason,otherWindows:first.otherWindows});return;}
