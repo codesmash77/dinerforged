@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync,readdirSync,writeFileSync,unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {DINER_NETLIFY_NOTE} from './netlify-attribution.mjs';
-const release=JSON.parse(readFileSync('dist/version.json','utf8')).build;
+const descriptor=JSON.parse(readFileSync('dist/version.json','utf8')),release=descriptor.build;
 if(!/^[a-f0-9]{16}$/.test(release))throw Error('Invalid build ID');
 const handoffPaths=['/update-handoff/v1/shell.txt','/update-handoff/v1/bridge.js','/update-handoff/v1/style.css'];
 const handoffIntegrity=Object.fromEntries(handoffPaths.map(path=>[path,'sha256-'+createHash('sha256').update(readFileSync('dist'+path)).digest('base64')]));
@@ -28,6 +28,6 @@ const integrity=Object.fromEntries(paths.map(path=>[path,'sha256-'+createHash('s
 let worker=readFileSync('scripts/cohort-worker.js','utf8');
 const versionLine=/^(const CACHE = PREFIX \+ )"1";$/m;
 if(!versionLine.test(worker))throw Error('Missing cache marker');
-worker=worker.replace(versionLine,`$1"${release}";`).replace('__DINER_SHELL__',JSON.stringify(paths)).replace('__DINER_INTEGRITY__',JSON.stringify(integrity)).replace('__DINER_NETLIFY_NOTE__',JSON.stringify(DINER_NETLIFY_NOTE)).replace('__DINER_BRIDGE_ID__',JSON.stringify(handoffId));
+worker=worker.replace(versionLine,`$1"${release}";`).replace('__DINER_SHELL__',JSON.stringify(paths)).replace('__DINER_INTEGRITY__',JSON.stringify(integrity)).replace('__DINER_NETLIFY_NOTE__',JSON.stringify(DINER_NETLIFY_NOTE)).replace('__DINER_BRIDGE_ID__',JSON.stringify(handoffId)).replace('__DINER_PREVIOUS__',JSON.stringify(descriptor.previous));
 writeFileSync('dist/sw.js',worker);
 console.log('Verified immutable DinerForged shell',release,paths.length,'assets');
