@@ -42,21 +42,23 @@ export default defineConfig({
         theme_color: '#12100f',
         background_color: '#12100f',
         display: 'standalone',
+        id: '/',
         start_url: '/',
+        scope: '/',
         icons: [
           {
-            src: 'pwa-192x192.png?v=3',
+            src: '/pwa-brand/pwa-192x192-7752078ea154fcd6.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: 'pwa-512x512.png?v=3',
+            src: '/pwa-brand/pwa-512x512-1cbe9ed7c17f789b.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'
           },
-          { src: 'forge-icon.svg?v=3', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+          { src: '/pwa-brand/forge-icon-692e9e4ed43e4fa5.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
         ],
       }
     })

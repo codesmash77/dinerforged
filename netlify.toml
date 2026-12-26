@@ -23,11 +23,13 @@
   for = "/manifest.webmanifest"
   [headers.values]
     Content-Type = "application/manifest+json; charset=utf-8"
+    Cache-Control = "no-cache, must-revalidate"
 
 [[headers]]
   for = "/site.webmanifest"
   [headers.values]
     Content-Type = "application/manifest+json; charset=utf-8"
+    Cache-Control = "no-cache, must-revalidate"
 
 [[headers]]
   for = "/version.json"
@@ -39,3 +41,8 @@
   for = "/update-handoff/v1/*"
   [headers.values]
     Cache-Control = "no-store"
+
+[[headers]]
+  for = "/pwa-brand/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
