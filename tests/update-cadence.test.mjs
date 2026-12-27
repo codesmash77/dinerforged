@@ -1,14 +1,17 @@
 import test from 'node:test'; import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const panel=readFileSync(new URL('../src/components/pwa/DinerUpdatePanel.tsx',import.meta.url),'utf8');
-test('8s visible network detection independent of idle adoption, trailing and hidden timer cleanup',()=>{
- assert.match(panel,/AUTO_IDLE_MS=20000,AUTO_CHECK_MS=8000,AUTO_TICK_MS=2500/);
- assert.match(panel,/lastActivity\.current=Date\.now\(\);clearTimeout\(idleWake\);if\(visible\(\)\)idleWake=window\.setTimeout\(wake,AUTO_IDLE_MS\+500\)/);
+test('fast visible descriptor detection independent of idle adoption, trailing and hidden timer cleanup',()=>{
+ const quiet=readFileSync(new URL('../src/utils/autoUpdateQuiet.ts',import.meta.url),'utf8');
+ assert.match(quiet,/AUTO_IDLE_MS=2200/);
+ assert.match(panel,/createReleaseDetector\('\/version.json',5\)/);
+ assert.match(panel,/quiet\.current\.activity\(\);armIdleWake\(\)/);
  assert.match(panel,/document\.visibilityState==='visible'&&navigator\.onLine/);
- assert.match(panel,/clearTimeout\(idleWake\);clearNetwork\(\)/);
+ assert.match(panel,/detector\.suspend\(\);clearTimeout\(idleWake\);clearNetwork\(\)/);
  assert.match(panel,/serviceWorker\.addEventListener\('controllerchange',wake\)/);
  assert.match(panel,/serviceWorker\.removeEventListener\('controllerchange',wake\)/);
  assert.match(panel,/autoAttempt\.current\|\|busyRef\.current/);
- assert(panel.indexOf('Date.now()-lastNetwork>=AUTO_CHECK_MS')<panel.indexOf('if(disposed||automaticBlocker())return;'));
+ assert(panel.indexOf('if(detector.due())')<panel.indexOf('if(disposed||automaticBlocker())return;'));
+ assert.match(panel,/lastWorkerTarget!==descriptor.build\|\|Date.now\(\)-lastWorkerAt>=15000/);
 });
 test('existing waiting worker is reused only for an exact online descriptor and stable registration',()=>{
  const fast=panel.indexOf('await workerBuild(alreadyWaiting)===target&&r.waiting===alreadyWaiting&&!r.installing');

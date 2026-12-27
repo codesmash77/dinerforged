@@ -4,13 +4,15 @@ import { useTimerStore } from '../../store/useTimerStore';
 import { askWorker, activeKitchenBuild, workerBuild } from '../../utils/pwaRegister';
 import { canForceKitchen, reserveKitchenGeneration, cancelKitchenGeneration, flushKitchen, kitchenDirtyConflict, kitchenBackupRequested } from '../../utils/kitchenWriteGuard';
 import { beginNaturalHandoff, automaticHandoffChoice } from '../../utils/naturalHandoff';
+import { createReleaseDetector } from '../../utils/fastRelease';
+import { AUTO_IDLE_MS, createKitchenQuietWindow } from '../../utils/autoUpdateQuiet';
 import './diner-update.css';
 
 const BUILD=__DINER_BUILD__, buildPattern=/^[a-f0-9]{16}$/;
 const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 type Candidate={worker:ServiceWorker,build:string,preferNatural:boolean,forceAllowed:boolean};
 const autoRoutes=new Set(['/','/favorites','/help','/legal']);
-const AUTO_IDLE_MS=20000,AUTO_CHECK_MS=8000,AUTO_TICK_MS=2500, AUTO_SCROLL='diner-auto-scroll-v1';
+const AUTO_TICK_MS=2500, AUTO_SCROLL='diner-auto-scroll-v1';
 function reloadBlocker(automatic=false):string|null{
   if(document.querySelector('[data-diner-timer-busy="true"]')||useTimerStore.getState().timers.some(t=>t.remainingSeconds>0))
     return 'Finish or reset your kitchen timers and close the timer panel before reloading.';
@@ -32,7 +34,7 @@ export function DinerUpdatePanel(){
  const [status,setStatus]=useState('New versions are checked automatically when this kitchen is idle. Timers, drafts and active work are protected.');
  const [latest,setLatest]=useState<string|null>(null),[waiting,setWaiting]=useState(false),[busy,setBusy]=useState(false),[active,setActive]=useState(false);
  const [forceReady,setForceReady]=useState(false),[locked,setLocked]=useState(false),[lockText,setLockText]=useState(''),[lockReady,setLockReady]=useState(false);
- const busyRef=useRef(false),lastActivity=useRef(Date.now()),autoAttempt=useRef(false),candidate=useRef<Candidate|null>(null),forceTarget=useRef<string|null>(null),dialog=useRef<HTMLDialogElement>(null),prepared=useRef(false);
+ const busyRef=useRef(false),quiet=useRef(createKitchenQuietWindow()),autoAttempt=useRef(false),candidate=useRef<Candidate|null>(null),forceTarget=useRef<string|null>(null),dialog=useRef<HTMLDialogElement>(null),prepared=useRef(false);
  const supported=typeof navigator!=='undefined'&&'serviceWorker' in navigator&&import.meta.env.PROD;
  const start=()=>{if(busyRef.current)return false;busyRef.current=true;setBusy(true);return true;};
  const stop=()=>{busyRef.current=false;setBusy(false);};
@@ -71,12 +73,23 @@ export function DinerUpdatePanel(){
  useEffect(()=>{if(locked&&!dialog.current?.open)dialog.current?.showModal();if(!locked&&dialog.current?.open)dialog.current.close();},[locked]);
  useEffect(()=>{
   if(!supported)return;
-  let disposed=false,idleWake:number|undefined,networkWake:number|undefined,networkDue=Infinity,lastNetwork=-Infinity;
+  let disposed=false,idleWake:number|undefined,networkWake:number|undefined,networkDue=Infinity;
+  const detector=createReleaseDetector('/version.json',5);
+  let lastWorkerTarget:string|null=null,lastWorkerAt=-Infinity;
   const visible=()=>!disposed&&document.visibilityState==='visible'&&navigator.onLine;
   const clearNetwork=()=>{clearTimeout(networkWake);networkWake=undefined;networkDue=Infinity;};
   const schedule=(ms=0)=>{if(!visible()){clearNetwork();return;}const due=Date.now()+ms;if(networkWake&&networkDue<=due)return;clearNetwork();networkDue=due;networkWake=window.setTimeout(()=>{networkWake=undefined;networkDue=Infinity;void tick();},ms);};
-  const activity=()=>{lastActivity.current=Date.now();clearTimeout(idleWake);if(visible())idleWake=window.setTimeout(wake,AUTO_IDLE_MS+500);};
-  for(const type of ['pointerdown','keydown','input','touchstart','wheel','scroll'])window.addEventListener(type,activity,{passive:true,capture:true});
+  const armIdleWake=()=>{clearTimeout(idleWake);if(visible())idleWake=window.setTimeout(wake,AUTO_IDLE_MS+100);};
+  const activity=()=>{quiet.current.activity();armIdleWake();};
+  const pointerDown=(e:PointerEvent)=>{quiet.current.pointerDown(e.pointerId);armIdleWake();};
+  const pointerEnd=(e:PointerEvent)=>{quiet.current.pointerEnd(e.pointerId);armIdleWake();};
+  const compositionStart=()=>{quiet.current.compositionStart();armIdleWake();};
+  const compositionEnd=()=>{quiet.current.compositionEnd();armIdleWake();};
+  const blur=()=>{quiet.current.blur();armIdleWake();};
+  for(const type of ['keydown','input','touchstart','wheel','scroll'])window.addEventListener(type,activity,{passive:true,capture:true});
+  window.addEventListener('pointerdown',pointerDown,true);
+  for(const type of ['pointerup','pointercancel'] as const)window.addEventListener(type,pointerEnd,true);
+  window.addEventListener('compositionstart',compositionStart,true);window.addEventListener('compositionend',compositionEnd,true);window.addEventListener('blur',blur);
   try{const raw=sessionStorage.getItem(AUTO_SCROLL);if(raw){sessionStorage.removeItem(AUTO_SCROLL);const x=JSON.parse(raw);if(x?.build===BUILD&&x.path===location.pathname&&x.hash===location.hash&&Number.isFinite(x.y)&&x.y>=0&&x.y<=1000000&&Date.now()-x.at<120000){requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:x.y,behavior:'instant'})));}}}catch{/* no storage dependency */}
   async function tick(){
     if(!visible())return;if(autoAttempt.current||busyRef.current){schedule(AUTO_TICK_MS);return;}
@@ -84,10 +97,12 @@ export function DinerUpdatePanel(){
     try{
       // Network detection continues while timers/drafts are in use. Only a
       // changed descriptor triggers the existing exact worker preflight.
-      if(Date.now()-lastNetwork>=AUTO_CHECK_MS){
-        lastNetwork=Date.now();const descriptor=await fetch('/version.json',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(6500)}).then(r=>r.ok?r.json():null).catch(()=>null);
+      if(detector.due()){
+        const descriptor=await detector.check(document.hasFocus());
         if(!visible())return;
-        if(descriptor?.build!==BUILD&&buildPattern.test(descriptor?.build??'')&&(!candidate.current||candidate.current.build!==descriptor.build||(!candidate.current.preferNatural&&!automaticBlocker()))&&!forceTarget.current)await check();
+        if(descriptor&&descriptor.build!==BUILD&&(!candidate.current||candidate.current.build!==descriptor.build||(!candidate.current.preferNatural&&!automaticBlocker()))&&!forceTarget.current&&(lastWorkerTarget!==descriptor.build||Date.now()-lastWorkerAt>=15000)){
+          lastWorkerTarget=descriptor.build;lastWorkerAt=Date.now();await check(descriptor.build);
+        }
       }
       if(disposed||automaticBlocker())return;
       const t=forceTarget.current;
@@ -95,24 +110,32 @@ export function DinerUpdatePanel(){
       if(t){await prove(t);return;}
       const next=candidate.current;
       if(next){if(next.preferNatural)await force(true);else setStatus('Update ready · finish work and close other DinerForged windows to install safely.');return;}
-    }catch{/* manual check remains available; never guess */}finally{autoAttempt.current=false;if(visible())schedule(Math.min(AUTO_TICK_MS,Math.max(0,AUTO_CHECK_MS-(Date.now()-lastNetwork))));}
+    }catch{/* manual check remains available; never guess */}finally{autoAttempt.current=false;if(visible())schedule(detector.delay(AUTO_TICK_MS));}
   }
-  const wake=()=>{if(visible())schedule();else{clearNetwork();clearTimeout(idleWake);}};
-  schedule(1000);idleWake=window.setTimeout(wake,AUTO_IDLE_MS+500);
-  window.addEventListener('focus',wake);window.addEventListener('pageshow',wake);window.addEventListener('online',wake);window.addEventListener('offline',wake);document.addEventListener('visibilitychange',wake);navigator.serviceWorker.addEventListener('controllerchange',wake);
-  return()=>{disposed=true;clearTimeout(idleWake);clearNetwork();window.removeEventListener('focus',wake);window.removeEventListener('pageshow',wake);window.removeEventListener('online',wake);window.removeEventListener('offline',wake);document.removeEventListener('visibilitychange',wake);navigator.serviceWorker.removeEventListener('controllerchange',wake);for(const type of ['pointerdown','keydown','input','touchstart','wheel','scroll'])window.removeEventListener(type,activity,true);};
+  const wake=()=>{if(visible())schedule();else{clearNetwork();clearTimeout(idleWake);detector.suspend();}};
+  const resume=()=>{if(visible())detector.wake();wake();};
+  schedule(0);armIdleWake();
+  window.addEventListener('focus',resume);window.addEventListener('pageshow',resume);window.addEventListener('online',resume);window.addEventListener('offline',resume);document.addEventListener('visibilitychange',resume);navigator.serviceWorker.addEventListener('controllerchange',wake);
+  return()=>{disposed=true;detector.suspend();clearTimeout(idleWake);clearNetwork();window.removeEventListener('focus',resume);window.removeEventListener('pageshow',resume);window.removeEventListener('online',resume);window.removeEventListener('offline',resume);document.removeEventListener('visibilitychange',resume);navigator.serviceWorker.removeEventListener('controllerchange',wake);for(const type of ['keydown','input','touchstart','wheel','scroll'])window.removeEventListener(type,activity,true);window.removeEventListener('pointerdown',pointerDown,true);for(const type of ['pointerup','pointercancel'] as const)window.removeEventListener(type,pointerEnd,true);window.removeEventListener('compositionstart',compositionStart,true);window.removeEventListener('compositionend',compositionEnd,true);window.removeEventListener('blur',blur);};
 
  },[supported]);
- async function check(){
-  if(!start())return;setLatest(null);setForceReady(false);candidate.current=null;setStatus('Checking…');
+ async function check(hintedTarget?:string){
+  const automatic=typeof hintedTarget==='string';
+  const canCheck=()=>!automatic||(document.visibilityState==='visible'&&navigator.onLine);
+  if(!canCheck()||!start())return;setLatest(null);setForceReady(false);candidate.current=null;setStatus('Checking…');
   try{
-   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),16000);
-   let response:Response;try{response=await fetch('/version.json',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:abort.signal});}finally{clearTimeout(timer);}
-   if(!response.ok)throw Error();const data:unknown=await response.json();
-   if(!data||typeof data!=='object'||!('build' in data)||typeof data.build!=='string'||!buildPattern.test(data.build))throw Error();
-   const target=data.build;setLatest(target===BUILD?null:target);
+   let target=hintedTarget;
+   if(!automatic){
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),16000);
+    let response:Response;try{response=await fetch('/version.json',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:abort.signal});}finally{clearTimeout(timer);}
+    if(!response.ok)throw Error();const data:unknown=await response.json();
+    if(!data||typeof data!=='object'||!('build' in data)||typeof data.build!=='string'||!buildPattern.test(data.build))throw Error();
+    target=data.build;
+   }
+   if(typeof target!=='string'||!buildPattern.test(target)||!canCheck())return;
+   setLatest(target===BUILD?null:target);
    if(!supported){setActive(target!==BUILD);setStatus(target===BUILD?'You have the latest published version.':'New version available. Save drafts, then reload.');return;}
-   const r=await navigator.serviceWorker.getRegistration('/');if(!r)throw Error();
+   const r=await navigator.serviceWorker.getRegistration('/');if(!r)throw Error();if(!canCheck())return;
    if(target===BUILD&&!r.waiting&&!r.installing){setStatus('You have the latest published version.');return;}
    if(target!==BUILD&&await prove(target))return;
    // Reuse the waiting worker only if its exact build matches the network
@@ -120,9 +143,9 @@ export function DinerUpdatePanel(){
    const alreadyWaiting=r.waiting;
    if(target!==BUILD&&alreadyWaiting&&!r.installing&&await workerBuild(alreadyWaiting)===target&&r.waiting===alreadyWaiting&&!r.installing){await assess(r,target);return;}
    // A stale waiting release must not suppress a newer published build.
-   await Promise.race([r.update().catch(()=>{}),delay(20000)]);
-   for(let i=0;i<50&&(r.installing||!r.waiting);i++){if(!r.waiting&&!r.installing&&target!==BUILD&&await activeKitchenBuild(r)===target){await prove(target);return;}if(i>2&&!r.installing&&!r.waiting)break;await delay(500);}
-   if(r.waiting){await assess(r,target);return;}
+   if(!canCheck())return;await Promise.race([r.update().catch(()=>{}),delay(20000)]);
+   for(let i=0;i<50&&(r.installing||!r.waiting);i++){if(!canCheck())return;if(!r.waiting&&!r.installing&&target!==BUILD&&await activeKitchenBuild(r)===target){await prove(target);return;}if(i>2&&!r.installing&&!r.waiting)break;await delay(500);}
+   if(!canCheck())return;if(r.waiting){await assess(r,target);return;}
    if(target!==BUILD&&await prove(target))return;
    setStatus('Update not yet downloaded. Keep working and check again online.');
   }catch{setStatus('Could not check updates. Your current kitchen is unchanged; try again online.');}
@@ -138,7 +161,7 @@ export function DinerUpdatePanel(){
   if(automatic&&target){try{sessionStorage.setItem(AUTO_SCROLL,JSON.stringify({build:target,path:url.pathname,hash:url.hash,y:Math.max(0,Math.min(scrollY,1000000)),at:Date.now()}));}catch{/* position is best effort */}}
   url.searchParams.set('__diner_refresh',Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));location.replace(url.href);
  }
- function automaticBlocker(){return document.visibilityState!=='visible'||!document.hasFocus()||!navigator.onLine||Date.now()-lastActivity.current<AUTO_IDLE_MS?'Waiting for an idle online kitchen.':reloadBlocker(true);}
+ function automaticBlocker(){return document.visibilityState!=='visible'||!document.hasFocus()||!navigator.onLine||!quiet.current.isQuiet()?'Waiting for an idle online kitchen.':reloadBlocker(true);}
  async function force(automatic=false){
   if(!start())return;
   try{

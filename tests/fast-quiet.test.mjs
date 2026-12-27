@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import fs from 'node:fs';import {AUTO_IDLE_MS,createKitchenQuietWindow} from '../src/utils/autoUpdateQuiet.ts';
+const make=()=>{let time=1000;return {quiet:createKitchenQuietWindow(()=>time),advance:n=>time+=n};};
+test('new bounded quiet window',()=>{const x=make();assert.equal(AUTO_IDLE_MS,2200);x.advance(2199);assert.equal(x.quiet.isQuiet(),false);x.advance(1);assert.equal(x.quiet.isQuiet(),true);});
+test('every ordinary interaction resets eligibility',()=>{const x=make();x.advance(10000);assert(x.quiet.isQuiet());x.quiet.activity();x.advance(2199);assert(!x.quiet.isQuiet());x.advance(1);assert(x.quiet.isQuiet());});
+test('long press and overlapping pointers never reload',()=>{const x=make();x.quiet.pointerDown(1);x.advance(100000);assert(!x.quiet.isQuiet());x.quiet.pointerDown(2);x.quiet.pointerEnd(1);x.advance(100000);assert(!x.quiet.isQuiet());x.quiet.pointerEnd(2);x.advance(2199);assert(!x.quiet.isQuiet());x.advance(1);assert(x.quiet.isQuiet());});
+test('long IME composition blocks and reset after commit',()=>{const x=make();x.quiet.compositionStart();x.advance(100000);assert(!x.quiet.isQuiet());x.quiet.compositionEnd();x.advance(2199);assert(!x.quiet.isQuiet());x.advance(1);assert(x.quiet.isQuiet());});
+test('blur clears stale pointer and restarts quiet period',()=>{const x=make();x.quiet.pointerDown(1);x.quiet.compositionStart();x.advance(30000);x.quiet.blur();assert(!x.quiet.isQuiet());x.advance(2200);assert(x.quiet.isQuiet());});
+test('backwards wall clock fails closed',()=>{const x=make();x.advance(-500);assert(!x.quiet.isQuiet());});
+test('auto gating retains every existing clean view check and handoff repeated guard',()=>{const next=fs.readFileSync('src/components/pwa/DinerUpdatePanel.tsx','utf8');for(const key of ["document.visibilityState!=='visible'||!document.hasFocus()||!navigator.onLine||!quiet.current.isQuiet()","reloadBlocker(true)","beginNaturalHandoff(BUILD,next.build,next.worker,()=>!automaticBlocker(),flushKitchen)","data-diner-timer-busy","kitchenDirtyConflict","persist.hasHydrated","main details[open]"])assert(next.includes(key),key);});
