@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /recovery-doc/
+Disallow: /update-handoff/
+Sitemap: https://dinerforged.netlify.app/sitemap.xml

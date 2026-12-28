@@ -49,6 +49,7 @@ export const Navbar: React.FC = () => {
                 <Download aria-hidden="true" />
               </button>
             )}
+            <span id="df-mobile-timer-anchor" className="df-mobile-timer-slot" />
             <button type="button" onClick={() => setIsCloudSyncOpen(true)} className="df-icon-control" aria-label="Workspace backup" title="Workspace backup">
               <Cloud aria-hidden="true" />
             </button>

@@ -18,7 +18,29 @@ export function recipeCover(image?: string) {
   return offlineCover;
 }
 
+// Only original built-in recipe/URL pairs receive our offline illustrations.
+const seedIllustrations: Record<string, string> = {
+  'recipe-1': 'https://images.unsplash.com/photo-1604382355076-af4b0eb60143?auto=format&fit=crop&w=800&q=80',
+  'recipe-2': 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=800&q=80',
+  'recipe-3': 'https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?auto=format&fit=crop&w=800&q=80',
+  'recipe-4': 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=800&q=80',
+  'recipe-5': 'https://images.unsplash.com/photo-1534939561126-855b8675edd7?auto=format&fit=crop&w=800&q=80',
+  'recipe-6': 'https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=800&q=80',
+  'recipe-7': 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
+};
+const illustrationPaths = new Set(Object.keys(seedIllustrations).map(id=>'/seed-illustrations/'+id+'.svg'));
+export function recipeOfflineCover(id: string, image?: string, custom = false) {
+  return !custom && Object.prototype.hasOwnProperty.call(seedIllustrations,id) && recipeCover(image)===seedIllustrations[id] ? '/seed-illustrations/'+id+'.svg' : offlineCover;
+}
+
 export function fallbackRecipeCover(event: SyntheticEvent<HTMLImageElement>) {
   const img = event.currentTarget;
-  if (img.getAttribute('src') !== offlineCover) img.src = offlineCover;
+  const candidate=img.dataset.offlineCover;
+  if(candidate && illustrationPaths.has(candidate) && img.getAttribute('src')!==candidate && img.getAttribute('src')!==offlineCover){
+    img.src=candidate;
+    img.dataset.fallbackRendered='true';
+  }else if(img.getAttribute('src')!==offlineCover){
+    img.src=offlineCover;
+    delete img.dataset.fallbackRendered;
+  }
 }

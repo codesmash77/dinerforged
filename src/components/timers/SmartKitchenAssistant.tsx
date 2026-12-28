@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X, Play, Pause, RotateCcw, Grip, Timer, BellRing } from 'lucide-react';
 import { remainingAt, timerProgress, readTimerSession, saveTimerSession } from '../../utils/kitchenTimer';
 
@@ -36,6 +37,21 @@ export const SmartKitchenAssistant: React.FC = () => {
   const widgetRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [mobileAnchor,setMobileAnchor]=useState<HTMLElement|null>(null);
+  const restoreTriggerFocus=useRef(false);
+  React.useLayoutEffect(()=>{
+    const query=window.matchMedia('(max-width: 767px)');
+    const sync=()=>{
+      const next=query.matches?document.getElementById('df-mobile-timer-anchor'):null;
+      if(triggerRef.current===document.activeElement)restoreTriggerFocus.current=true;
+      setMobileAnchor(next);
+    };
+    sync();query.addEventListener('change',sync);
+    return()=>query.removeEventListener('change',sync);
+  },[]);
+  React.useLayoutEffect(()=>{
+    if(restoreTriggerFocus.current){restoreTriggerFocus.current=false;triggerRef.current?.focus({preventScroll:true});}
+  },[mobileAnchor]);
   const overlayId = React.useId();
   const movesId = React.useId();
   const moveHelpId = React.useId();
@@ -72,7 +88,7 @@ export const SmartKitchenAssistant: React.FC = () => {
     observer.observe(area);
     observer.observe(widget);
     return () => observer.disconnect();
-  }, [isOpen]);
+  }, [isOpen,mobileAnchor]);
   useEffect(() => { if (isOpen) closeRef.current?.focus({ preventScroll: true }); }, [isOpen]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -235,6 +251,23 @@ export const SmartKitchenAssistant: React.FC = () => {
   const anyRunning=isRunning||namedTimers.some(t=>t.deadline!==null);
   const anyComplete=timeLeft===0||namedTimers.some(t=>timerRemaining(t,namedNow)===0);
   const stateText=anyRunning?'Timer running':anyComplete?'Timer complete':'Kitchen timer';
+
+  const trigger=(
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={false}
+          aria-label={stateText}
+          title={stateText}
+          onClick={() => setIsOpen(true)}
+          className="df-timer-trigger"
+          data-status={anyRunning?'active':anyComplete?'done':'idle'}
+        >
+          {timeLeft === 0
+            ? <BellRing aria-hidden="true" className="h-5 w-5" />
+            : <Timer aria-hidden="true" className="h-5 w-5" />}
+        </button>
+  );
 
   return (
     <div ref={areaRef} className="df-timer-area">
@@ -412,20 +445,7 @@ export const SmartKitchenAssistant: React.FC = () => {
 
         </section>
       ) : (
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-expanded={false}
-          aria-label={stateText}
-          title={stateText}
-          onClick={() => setIsOpen(true)}
-          className="df-timer-trigger"
-          data-status={anyRunning?'active':anyComplete?'done':'idle'}
-        >
-          {timeLeft === 0
-            ? <BellRing aria-hidden="true" className="h-5 w-5" />
-            : <Timer aria-hidden="true" className="h-5 w-5" />}
-        </button>
+        mobileAnchor ? createPortal(trigger,mobileAnchor) : trigger
       )}
       </div>
       <span className="sr-only" role="status">{timeLeft === 0 && !isOpen ? 'Kitchen timer complete' : ''}</span>

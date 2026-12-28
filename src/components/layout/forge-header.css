@@ -93,3 +93,22 @@ html:has(.df-drawer[open]) { overflow: hidden; }
 @media(max-width:767px) { .df-desktop-install { display:none; } }
 
 #root .df-header[data-motion-visible="false"] :is(.df-mark-orbit,.df-mark-flare){animation-play-state:paused!important;}
+
+/* Give the collapsed mobile timer its own header control, not a floating
+   hit target over recipes, planner, shopping, or footer content. */
+.df-mobile-timer-slot{display:none}
+@media(max-width:767px){
+ .df-mobile-timer-slot{display:flex;align-items:center;justify-content:center;flex:0 0 44px;inline-size:44px;block-size:44px}
+ .df-mobile-timer-slot .df-timer-trigger{border-radius:.6rem;border-color:transparent;background:transparent;box-shadow:none;color:var(--df-muted,#564b63)}
+ .df-mobile-timer-slot .df-timer-trigger:is(:hover,:focus-visible){color:var(--df-energy,#684197);border-color:var(--df-edge,#b9a8c3)}
+ .df-mobile-timer-slot .df-timer-trigger[data-status=done]{color:var(--df-ember,#b94874)}
+ .df-header-inner{column-gap:.3rem}
+ .df-brand{min-height:44px}
+}
+@media(max-width:360px){
+ .df-brand{gap:.2rem}
+ .df-brand svg{inline-size:32px;block-size:32px}
+ .df-brand-wordmark{font-size:clamp(1.22rem,6vw,1.4rem)}
+ .df-header-actions{gap:0}
+ .df-header-inner{padding-inline:.6rem;column-gap:.2rem}
+}

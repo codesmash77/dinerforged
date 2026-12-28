@@ -84,22 +84,19 @@ export const RecipesPage: React.FC = () => {
   return (
     <div className="df-archive mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <header ref={hero} className="df-archive-hero">
-        <svg className="df-archive-sigil" viewBox="0 0 240 240" fill="none" aria-hidden="true" focusable="false">
-          <circle cx="120" cy="120" r="103" stroke="currentColor" strokeDasharray="2 5"/>
-          <circle cx="120" cy="120" r="81" stroke="currentColor" strokeWidth="1.5"/>
-          <circle cx="120" cy="120" r="61" stroke="currentColor" strokeDasharray="42 8 23 12"/>
-          <path d="M120 17v206M17 120h206M55 55l130 130m0-130L55 185" stroke="currentColor" strokeOpacity=".45"/>
-          <path d="m120 67 44 25v56l-44 25-44-25V92zM120 77l30 70H90z" stroke="currentColor"/>
-          <path d="m120 103 14 17-14 17-14-17z" fill="currentColor"/>
-        </svg>
-        <div>
+        <div className="df-culinary-scene" aria-hidden="true">
+          <img src="/culinary-atelier-768.webp" srcSet="/culinary-atelier-768.webp 768w, /culinary-atelier-1200.webp 1200w" sizes="(max-width: 720px) 400px, (max-width: 1200px) 55vw, 740px" alt="" width="1200" height="800" fetchPriority="high" decoding="async" onError={e=>{const image=e.currentTarget;if(!image.src.endsWith("/culinary-study.svg")){image.srcset="";image.src="/culinary-study.svg";}}}/>
+          <div className="df-culinary-caption"><span>EDITORIAL</span><span> / CULINARY STUDY 01</span></div>
+          <span className="df-culinary-ember"/>
+        </div>
+        <div className="df-archive-editorial">
           <p className="df-archive-kicker"><span aria-hidden="true"/> The kitchen archive <span> / 01</span></p>
           <h1>World Recipes <em>&amp; Custom Library</em></h1>
-          <p className="df-archive-intro">Cook something worth remembering. Explore global dishes and offline reference recipes, adjust the yield, or add a recipe of your own.</p>
-        </div>
-        <button type="button" onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }} className="df-archive-add">
+          <p className="df-archive-intro">Explore global dishes and offline recipes, adjust servings, or create a recipe of your own.</p>
+          <button type="button" onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }} className="df-archive-add">
           <Plus aria-hidden="true" className="h-4 w-4" /> Create Custom Recipe{!isCustomModalOpen&&(readSessionDraft('manual:new',isManualSession)||readSessionDraft('import:new',isImportSession))&&<span aria-hidden="true" className="text-xs"> · resume local draft</span>}
-        </button>
+          </button>
+        </div>
       </header>
 
       <div className="df-archive-controls">

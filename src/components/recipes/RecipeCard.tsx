@@ -1,4 +1,4 @@
-import { fallbackRecipeCover, recipeCover } from '../../utils/recipeCover';
+import { fallbackRecipeCover, recipeCover, recipeOfflineCover } from '../../utils/recipeCover';
 import React from 'react';
 import './recipe-archive.css';
 import { Bookmark, Clock, Flame, Edit, Trash2, ChefHat } from 'lucide-react';
@@ -62,13 +62,16 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
       {/* Recipe Header Image */}
       <div className="df-recipe-media relative w-full overflow-hidden">
         <img
+          key={coverImage}
           src={coverImage}
+          data-offline-cover={recipeOfflineCover(recipe.id,recipe.imageUrl,recipe.isCustom)}
           onError={fallbackRecipeCover}
           alt=""
           className="h-full w-full object-cover"
           loading="lazy" referrerPolicy="no-referrer"
         />
 
+        <span className="df-illustration-badge" aria-hidden="true">Illustration</span>
         {/* Top Badges */}
         <div className="df-recipe-badges absolute top-3 left-3 flex flex-wrap items-center gap-1">
           <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md">

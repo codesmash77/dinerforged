@@ -1,4 +1,4 @@
-import { fallbackRecipeCover, recipeCover } from '../../utils/recipeCover';
+import { fallbackRecipeCover, recipeCover, recipeOfflineCover } from '../../utils/recipeCover';
 import React, { useState, useRef, useId, useLayoutEffect } from 'react';
 import { X, Search, Utensils, Plus } from 'lucide-react';
 import { Recipe } from '../../types';
@@ -102,7 +102,7 @@ export const RecipePickerModal: React.FC<RecipePickerModalProps> = ({
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-lg bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                   <img
-                    src={recipeCover(recipe.imageUrl)} onError={fallbackRecipeCover} referrerPolicy="no-referrer"
+                    key={recipeCover(recipe.imageUrl)} src={recipeCover(recipe.imageUrl)} data-offline-cover={recipeOfflineCover(recipe.id,recipe.imageUrl,recipe.isCustom)} onError={fallbackRecipeCover} referrerPolicy="no-referrer"
                     alt=""
                     className="h-full w-full object-cover"
                   />
