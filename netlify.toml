@@ -14,8 +14,84 @@
   publish = "dist"
   autoLaunch = false
 
+# Only valid SPA routes are rewritten. A missing URL uses Netlify static 404.html.
 [[redirects]]
-  from = "/*"
+  from = "/explore"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/explore/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/planner"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/planner/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/shopping"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/shopping/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/techniques"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/techniques/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/favorites"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/favorites/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/ai-chef"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/ai-chef/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/help"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/help/"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/legal"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/legal/"
   to = "/index.html"
   status = 200
 
@@ -46,3 +122,12 @@
   for = "/pwa-brand/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+[build.processing.html]
+  pretty_urls = false
+
+[[headers]]
+  for = "/recovery-doc/*"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+    Cache-Control = "no-cache"

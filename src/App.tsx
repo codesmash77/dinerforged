@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useLayoutEffect, useRef } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { Navbar } from './components/layout/Navbar';
 import { MobileNav } from './components/layout/MobileNav';
 import { Footer } from './components/layout/Footer';
@@ -42,7 +42,8 @@ function DinerRoutes() {
             <Route path="/ai-chef" element={<AIChefPage />} />
             <Route path="/help" element={<KitchenGuidePage />} />
             <Route path="/legal" element={<LegalPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/index.html" element={<RecipesPage />} />
+            <Route path="*" element={<section className="mx-auto my-12 max-w-2xl rounded-2xl border border-slate-400/40 p-6 sm:p-10" aria-labelledby="df-not-found-title"><p className="text-sm font-bold tracking-widest">404 / KITCHEN RECOVERY</p><h1 id="df-not-found-title" className="my-4 text-3xl font-bold" tabIndex={-1}>Page not found</h1><p>This kitchen address is not recognised. Your saved recipes, drafts and timers are not cleared.</p><nav className="mt-6 flex flex-wrap gap-3" aria-label="Safe destinations"><Link className="inline-flex min-h-11 items-center rounded-lg border px-4" to="/">Recipe library</Link><Link className="inline-flex min-h-11 items-center rounded-lg border px-4" to="/planner">Meal planner</Link><Link className="inline-flex min-h-11 items-center rounded-lg border px-4" to="/help">Kitchen guide</Link></nav></section>} />
           </Routes>
         </Suspense>
     </div>

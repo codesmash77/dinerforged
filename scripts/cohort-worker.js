@@ -6,13 +6,16 @@ const SHELL = __DINER_SHELL__;
 const INTEGRITY = __DINER_INTEGRITY__;
 const assets = new Set(SHELL);
 const BRIDGE_ID=__DINER_BRIDGE_ID__, BRIDGE_SCOPE='/update-handoff/v1/';
-const appRoute=path=>path==='/'||path==='/index.html'||(!path.includes('.')&&!path.startsWith('/api/')&&!path.startsWith('/.netlify/'));
+const appPaths=new Set(["/", "/index.html", "/explore", "/planner", "/shopping", "/techniques", "/favorites", "/ai-chef", "/help", "/legal"]);
+const appRoute=path=>appPaths.has(path)||path.length>1&&path!=='/index.html/'&&path.endsWith('/')&&appPaths.has(path.slice(0,-1));
 const hasEntry=paths=>paths.some(p=>/^\/assets\/index-[\w-]+\.js$/.test(p));
 const MAX_RETAINED_COHORTS=12, MAX_CLIENTS_PER_COHORT=1024;
 const VERSION=CACHE.slice(PREFIX.length), META='/__dinerforged-transition-v1__', INSTALL_PRIOR='/__dinerforged-install-prior-v1__';
 const ownWindowPath=new Set(['/','/index.html','/favorites','/help','/legal']);
 const revision=/^[a-f0-9]{16}$/;
-const badShell=()=>new Response('The verified local DinerForged release is incomplete. Open /update-status online after ending this round.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+const badShell=()=>new Response('The verified local DinerForged release is incomplete. Keep drafts and timers safe, then reconnect and open the recipe library at /.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+const fallbackPage=(status)=>new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DinerForged recovery</title><main><h1>'+ (status===404?'Page not found':'DinerForged temporarily unavailable') + '</h1><p>Your saved recipes and timers have not been cleared. Keep working tabs open and finish active timers before retrying.</p><a href="/">Open recipe library</a></main></html>',{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+const errorDocument=async(path,status)=>{const signed=path.replace(/^\//,'/recovery-doc/').replace(/\.html$/,'.txt');const c=await caches.open(CACHE),r=await c.match(signed);if(!r?.ok||!await verifiedResponse(signed,r))return fallbackPage(status===200?503:status);const h=new Headers(r.headers);h.set('Content-Type','text/html; charset=utf-8');h.set('Cache-Control','no-store');for(const k of ['Content-Encoding','Content-Length','ETag','Content-Disposition'])h.delete(k);return new Response(await r.arrayBuffer(),{status,headers:h})};
 let transition,transitionLoading=null,transitionQueue=Promise.resolve();
 async function readCohort(name){
  try{
@@ -148,6 +151,7 @@ self.addEventListener('message',event=>{
 });
 
 // No HTML transformation accepted unless independently pinned.
+const recoveryPath=path=>/^\/(?:403|404|500|502|503|504|maintenance|offline)\.html$/.test(path);
 const anchor='<meta charset="UTF-8" />\n';
 const netlifyNote=__DINER_NETLIFY_NOTE__;
 async function digest(bytes){const out=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));return 'sha256-'+btoa(String.fromCharCode(...out));}
@@ -164,9 +168,10 @@ async function verifiedResponse(path,response){
 async function verifyInstalledShell(){
  const c=await caches.open(CACHE);for(let i=0;i<SHELL.length;i+=4)if(!(await Promise.all(SHELL.slice(i,i+4).map(async path=>verifiedResponse(path,await c.match(path))))).every(Boolean))return false;return true;
 }
-async function verifiedPage(){
- const response=await fetch(new Request('/index.html',{cache:'reload',credentials:'omit',redirect:'error'}));
- if(!response.ok||!/^text\/html(?:;|$)/i.test(response.headers.get('Content-Type')??'')||!await verifiedResponse('/index.html',response))throw Error('HTML integrity check failed');
+async function verifiedPage(path='/index.html'){
+ if(path!=='/index.html')throw Error('Invalid recovery document path');
+ const response=await fetch(new Request(path,{cache:'reload',credentials:'omit',redirect:'error'}));
+ if(!response.ok||!/^text\/html(?:;|$)/i.test(response.headers.get('Content-Type')??'')||!await verifiedResponse(path,response))throw Error('HTML integrity check failed');
  return response;
 }
 
@@ -214,9 +219,13 @@ self.addEventListener("fetch", event => {
  const request=event.request,url=new URL(request.url);
  if(request.method!=='GET'||url.origin!==self.location.origin||request.headers.has('Range'))return;
  // Release descriptor and operational APIs are always network-only.
- if(url.pathname==='/version.json'||url.pathname==='/sw.js'||url.pathname.startsWith('/.netlify/')||url.pathname.startsWith('/api/'))return;
- const navigate=request.mode==='navigate'&&appRoute(url.pathname);
+ if(url.pathname==='/version.json'||url.pathname==='/sw.js'||url.pathname==='/.netlify'||url.pathname.startsWith('/.netlify/')||url.pathname==='/api'||url.pathname.startsWith('/api/'))return;
+ const document=request.mode==='navigate';if(document&&url.pathname.startsWith(BRIDGE_SCOPE))return;
+ const navigate=document&&appRoute(url.pathname);
  const path=navigate?'/index.html':url.pathname;
+ if(document&&!navigate&&!recoveryPath(path)&&!assets.has(path)){event.respondWith((async()=>{const x=await loadTransition();if(x?.phase==='invalid'||x?.phase==='pending')return fallbackPage(503);if(x?.phase==='active'&&!await markNewClient(event.resultingClientId))return fallbackPage(503);return errorDocument('/404.html',404)})());return;}
+ const recoveryDocument=document&&recoveryPath(path);
+ if(recoveryDocument){event.respondWith((async()=>{const x=await loadTransition();if(x?.phase==='invalid'||x?.phase==='pending')return fallbackPage(503);if(x?.phase==='active'&&!await markNewClient(event.resultingClientId))return fallbackPage(503);return errorDocument(path,200)})());return;}
  if(!navigate&&!assets.has(path)){
   event.respondWith((async()=>{
    const x=await loadTransition();
@@ -234,13 +243,13 @@ self.addEventListener("fetch", event => {
  }
  event.respondWith((async()=>{
   const x=await loadTransition();
-  if(x?.phase==='invalid'||x?.phase==='pending')return badShell();
-  if(!x)return (await caches.open(CACHE)).match(path).then(r=>r||badShell());
-  const useNew=navigate?await markNewClient(event.resultingClientId):x.newClients.includes(event.clientId);
+  if(x?.phase==='invalid'||x?.phase==='pending')return document?fallbackPage(503):badShell();
+  if(!x)return (await caches.open(CACHE)).match(path).then(r=>r||(document?fallbackPage(503):badShell()));
+  const useNew=navigate||recoveryDocument?await markNewClient(event.resultingClientId):x.newClients.includes(event.clientId);
   // Do not fall back across immutable generations, even for missing bytes.
-  if(useNew)return (await caches.open(CACHE)).match(path).then(r=>r||badShell());
+  if(useNew)return (await caches.open(CACHE)).match(path).then(r=>r||(document?fallbackPage(503):badShell()));
   const oldName=await resolveLegacy(x.previous,event.clientId);
   if(!oldName)return badShell();
-  return (await caches.open(oldName)).match(path).then(r=>r||badShell());
+  return (await caches.open(oldName)).match(path).then(r=>r||(document?fallbackPage(503):badShell()));
  })());
 });

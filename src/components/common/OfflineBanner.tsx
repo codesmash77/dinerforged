@@ -8,7 +8,7 @@ export const OfflineBanner: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+    <div role="status" aria-live="polite" className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <WifiOff className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
