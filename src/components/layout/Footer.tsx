@@ -49,7 +49,6 @@ export function Footer() {
           </nav>
           <div className="df-colophon-service">
             <p className="df-colophon-credit">
-              <span>© {new Date().getFullYear()}</span>
               <a href="https://github.com/codesmash77" target="_blank" rel="noopener noreferrer">
                 <Github size={15} aria-hidden="true" /> codesmash77
               </a>

@@ -90,9 +90,14 @@ export const RecipesPage: React.FC = () => {
           <span className="df-culinary-ember"/>
         </div>
         <div className="df-archive-editorial">
-          <p className="df-archive-kicker"><span aria-hidden="true"/> The kitchen archive <span> / 01</span></p>
-          <h1>World Recipes <em>&amp; Custom Library</em></h1>
-          <p className="df-archive-intro">Explore global dishes and offline recipes, adjust servings, or create a recipe of your own.</p>
+          <p className="df-archive-kicker"><span aria-hidden="true"/> The Test Kitchen <span> / 01</span></p>
+          <h1>Tonight in <em>your kitchen</em><span className="sr-only"> — World Recipes</span></h1>
+          <p className="df-archive-intro">Search your recipe library, plan your meals and cook with local tools.</p>
+          <label className="df-archive-search">
+            <Search aria-hidden="true" className="h-4 w-4" />
+            <span className="sr-only">Search recipes or ingredients</span>
+            <input type="search" value={searchQuery} onChange={(e) => {setSearchQuery(e.target.value);setPageIndex(0);}} placeholder="Search recipes or ingredients"/>
+          </label>
           <button type="button" onClick={() => { setRecipeToEdit(null); setIsCustomModalOpen(true); }} className="df-archive-add">
           <Plus aria-hidden="true" className="h-4 w-4" /> Create Custom Recipe{!isCustomModalOpen&&(readSessionDraft('manual:new',isManualSession)||readSessionDraft('import:new',isImportSession))&&<span aria-hidden="true" className="text-xs"> · resume local draft</span>}
           </button>
@@ -100,11 +105,6 @@ export const RecipesPage: React.FC = () => {
       </header>
 
       <div className="df-archive-controls">
-        <label className="df-archive-search">
-          <Search aria-hidden="true" className="h-4 w-4" />
-          <span className="sr-only">Search recipes or ingredients</span>
-          <input type="search" value={searchQuery} onChange={(e) => {setSearchQuery(e.target.value);setPageIndex(0);}} placeholder="Search recipes or ingredients"/>
-        </label>
         <div ref={filterRail} className="df-archive-filters" role="group" aria-label="Filter by cuisine">
           {cuisines.map((c) => (
             <button type="button" key={c} aria-pressed={selectedCuisine === c} onClick={() => {setSelectedCuisine(c);setPageIndex(0);}}>{c}</button>
