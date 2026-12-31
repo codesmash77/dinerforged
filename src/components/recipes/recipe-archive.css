@@ -369,3 +369,105 @@
  .df-recipe-heading{padding:.65rem .8rem .35rem}
  .df-recipe-meta{padding:.55rem .8rem}
 }
+
+/* Test Kitchen, approved first visual pass. The existing original culinary
+   artwork, product mark, recipe data and interactions are untouched. The
+   editorial surface owns the one search control; cuisine chips remain below. */
+.df-archive-hero {
+  --tk-porcelain:#f5eadd; --tk-ink:#281b14; --tk-muted:#62483a; --tk-line:#ac8d73;
+  --tk-accent:#a43e22; --tk-focus:#802e19;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); min-height:clamp(15rem,24vw,19rem);
+  padding:0; gap:0; align-items:stretch; border-radius:.8rem;
+  background:#221711; border-color:#8c6047; box-shadow:0 18px 36px -26px #1f1009b8;
+}
+.df-archive-hero::before{display:none}
+.df-archive-hero::after{height:2px;background:linear-gradient(90deg,#bd7450,#9d3a21 52%,#e2b68d)}
+.df-culinary-scene{position:relative;inset:auto;align-self:stretch;min-width:0;grid-column:1;grid-row:1;overflow:hidden;min-height:100%;opacity:1;z-index:1;background:#26180f}
+.df-culinary-scene img{inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 49%;opacity:1;animation:df-test-kitchen-settle 16s ease-in-out infinite alternate;transform-origin:50% 55%}
+.df-culinary-scene::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 65%,#24160c55),linear-gradient(0deg,#20150fc9,transparent 30%)}
+.df-culinary-caption{right:auto;left:1rem;bottom:.8rem;z-index:2;color:#ffe3c6}
+.df-culinary-ember{display:none}
+.df-archive-editorial{grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-width:0;padding:clamp(1.2rem,3vw,2.35rem);background:linear-gradient(117deg,#fff5e8,var(--tk-porcelain));color:var(--tk-ink)}
+.df-archive-editorial .df-archive-kicker{color:var(--tk-accent);letter-spacing:.16em}
+.df-archive-editorial .df-archive-kicker span:last-child{color:var(--tk-muted)}
+#root main .df-archive-hero .df-archive-editorial h1{color:var(--tk-ink);font-size:clamp(2.15rem,4.15vw,3.65rem);line-height:1.025;margin:.42rem 0 .3rem}
+#root main .df-archive-hero .df-archive-editorial h1 em{color:var(--tk-ink);font-style:normal}
+.df-archive-editorial .df-archive-intro{color:var(--tk-muted);margin:.15rem 0 .75rem;line-height:1.45;font-size:.9rem}
+.df-archive-editorial .df-archive-search{width:100%;min-height:44px;background:#fff8ee;border-color:var(--tk-line);color:var(--tk-muted);border-radius:.5rem;margin-bottom:.75rem}
+.df-archive-editorial .df-archive-search input{color:var(--tk-ink);font-size:.9rem}
+.df-archive-editorial .df-archive-search input::placeholder{color:var(--tk-muted)}
+.df-archive-editorial .df-archive-search:focus-within,.df-archive-editorial .df-archive-add:focus-visible{outline:2px solid var(--tk-focus);outline-offset:3px}
+.df-archive-editorial .df-archive-add{background:var(--tk-accent);color:#fff7eb;border-color:#8b311c;box-shadow:0 3px 0 #702b1a;border-radius:.5rem;min-height:44px;font-weight:700}
+.df-archive-editorial .df-archive-add:hover{background:#8b311c;color:#fff7eb}
+.df-archive-editorial .df-archive-add:active{box-shadow:0 1px 0 #702b1a}
+.df-archive-controls{grid-template-columns:minmax(0,1fr);padding:.6rem .75rem;margin-block-start:.65rem}
+.df-archive-filters{gap:.4rem;min-width:0}
+.df-archive-filters button{min-height:44px;border-radius:.5rem}
+.df-archive-filters button[aria-pressed='true']{background:var(--df-active);border-color:var(--df-energy);box-shadow:inset 0 -2px var(--df-ember)}
+.dark .df-archive-hero{--tk-porcelain:#211711;--tk-ink:#fff3df;--tk-muted:#e5c7ae;--tk-line:#ad8266;--tk-accent:#f8b58a;--tk-focus:#ffb88e;background:#20140e}
+.dark .df-archive-editorial{background:linear-gradient(120deg,#281a12,var(--tk-porcelain));color:var(--tk-ink)}
+.dark .df-archive-editorial .df-archive-search{background:#37241a;color:var(--tk-muted)}
+.dark .df-archive-editorial .df-archive-add{background:#b94d2b;color:#fff6e8;border-color:#d3885d;box-shadow:0 3px 0 #682a19}
+.dark .df-archive-editorial .df-archive-add:hover{background:#a43e22}
+@keyframes df-test-kitchen-settle{from{transform:scale(1.025) translate3d(-.2%,0,0)}to{transform:scale(1.07) translate3d(.5%,-.4%,0)}}
+.df-archive-hero[data-motion-visible="false"] .df-culinary-scene img{animation-play-state:paused!important}
+@media(max-width:720px){
+ .df-archive-hero{grid-template-columns:minmax(0,1fr);padding:0;min-height:0}
+ .df-culinary-scene{grid-column:1;grid-row:1;min-height:0;aspect-ratio:16/8;opacity:1;z-index:1}
+ .df-culinary-scene img{width:100%;height:100%;inset:0;object-position:50% 47%}
+ .df-culinary-caption{display:none}
+ .df-archive-editorial{grid-column:1;grid-row:2;padding:.8rem 1rem 1rem}
+ #root main .df-archive-hero .df-archive-editorial h1{font-size:clamp(1.9rem,7.4vw,2.9rem);line-height:1.025;margin:.28rem 0 .2rem}
+ .df-archive-editorial .df-archive-intro{font-size:.84rem;max-width:100%;margin-bottom:.55rem}
+ .df-archive-editorial .df-archive-search{margin-bottom:.55rem}
+ .df-archive-editorial .df-archive-add{width:100%;max-width:100%;margin:0}
+ .df-archive-controls{margin-top:.5rem;padding:.4rem .55rem}
+}
+@media(max-width:390px){.df-archive-hero{padding:0}.df-archive-editorial{padding:.7rem .8rem .85rem}.df-culinary-scene{aspect-ratio:16/7}.df-archive-editorial .df-archive-kicker{font-size:.67rem;letter-spacing:.12em}}
+/* Explicitly preserve motion in the approved full-motion experience while
+   pausing the decorative layer when its own hero is off screen. */
+@media(prefers-reduced-motion:reduce){.df-archive-hero .df-culinary-scene img{animation:df-test-kitchen-settle 16s ease-in-out infinite alternate;transform-origin:50% 55%}}
+
+/* Test Kitchen archive density: compact editorial cards without invented
+   photos or times. Safe resolver still owns the actual image source. */
+.df-recipe-media:has(img[data-fallback-rendered="true"],img[src="/recipe-cover-fallback.svg"],img[src^="/reference-covers/"]) .df-illustration-badge{display:block}
+.df-recipe-time{min-width:0;align-items:baseline}
+.df-recipe-time>svg{flex:none;align-self:center}
+.df-recipe-time-values{display:flex;flex-wrap:wrap;gap:.15rem .42rem;min-width:0}
+.df-recipe-time-values>span{white-space:nowrap}
+.df-recipe-time-values>span+span::before{content:"·";margin-right:.4rem;color:var(--ra-muted)}
+@media(min-width:1100px){
+ .df-archive-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:.85rem}
+ .df-archive-hero{min-height:15rem}
+ .df-archive-hero .df-culinary-scene{position:relative;inset:auto;min-height:0;align-self:stretch}
+ .df-archive-hero .df-culinary-scene img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 49%}
+ .df-archive-editorial{padding:clamp(1rem,1.8vw,1.6rem)}
+ #root main .df-archive-hero .df-archive-editorial h1{font-size:clamp(2.25rem,3.65vw,3.35rem);line-height:1.025}
+ .df-archive-controls{padding:.4rem .65rem;margin-block-start:.5rem}
+ .df-archive-filters{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;min-width:0;gap:.4rem;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--ra-violet) transparent;padding:.15rem .1rem .35rem}
+ .df-archive-filters button{flex:0 0 auto;white-space:nowrap;min-height:44px;scroll-snap-align:start}
+ .df-archive-index{margin:1rem 0 .6rem}
+ .df-archive-grid .df-recipe-media{aspect-ratio:16/9}
+ .df-archive-grid .df-recipe-heading{padding:.55rem .68rem .4rem}
+ .df-archive-grid .df-recipe-heading h3{font-size:clamp(1rem,1.45vw,1.26rem);line-height:1.2}
+ .df-archive-grid .df-recipe-meta{padding:.48rem .68rem;gap:.26rem .45rem;font-size:.71rem}
+}
+@media(max-width:539px){
+ /* Built-in/reference rows: keep the original entire-card open overlay and
+    genuine separate 44px favorite target. Custom edit/delete/favorite rail
+    keeps its existing full-width behavior. */
+ .df-archive-grid .df-recipe-card[data-custom="false"]{display:grid;grid-template-columns:minmax(88px,clamp(88px,29vw,116px)) minmax(0,1fr);grid-template-rows:minmax(52px,auto) 1fr;min-height:124px;overflow:hidden}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-media{grid-column:1;grid-row:1/3;aspect-ratio:auto;height:100%;min-height:124px;align-self:stretch;border-right:1px solid var(--ra-edge)}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-media img{height:100%;width:100%;object-fit:cover}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-media:has(img[data-fallback-rendered="true"],img[src="/recipe-cover-fallback.svg"],img[src^="/reference-covers/"]) img{object-fit:contain}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-badges{top:4px;left:4px;right:4px;max-width:calc(100% - 8px);gap:2px}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-badges>span{font-size:.57rem;line-height:1.15;padding:.12rem .25rem;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-illustration-badge{bottom:4px;left:4px;max-width:calc(100% - 8px);padding:.16rem .24rem;font-size:.54rem;letter-spacing:.04em}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-heading{grid-column:2;grid-row:1;min-width:0;padding:.5rem 54px .22rem .58rem;align-self:start}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-heading h3{font-size:clamp(1.03rem,4vw,1.28rem);line-height:1.13;overflow-wrap:anywhere}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-actions{position:absolute;right:5px;top:5px;z-index:20}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-actions button{width:44px;height:44px;min-width:44px;min-height:44px;background:var(--ra-panel);color:var(--ra-ink);border:1px solid var(--ra-edge);border-radius:.4rem;box-shadow:none}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-meta{grid-column:2;grid-row:2;min-width:0;justify-content:flex-start;margin:0;padding:.38rem .55rem;gap:.2rem .5rem;font-size:.7rem;border-top:0;align-content:start}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-time{flex:1 1 100%}
+ .df-archive-grid .df-recipe-card[data-custom="false"] .df-recipe-count{white-space:nowrap}
+}

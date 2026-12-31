@@ -5,6 +5,7 @@ import { Bookmark, Clock, Flame, Edit, Trash2, ChefHat } from 'lucide-react';
 import { Recipe } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { canEditKitchen, flushKitchen } from '../../utils/kitchenWriteGuard';
+import { recipeCardTime } from '../../utils/recipeCardTime';
 
 interface RecipeCardProps {
   recipe: Recipe;
@@ -71,7 +72,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
           loading="lazy" referrerPolicy="no-referrer"
         />
 
-        <span className="df-illustration-badge" aria-hidden="true">Illustration</span>
+        <span className="df-illustration-badge">Illustration</span>
         {/* Top Badges */}
         <div className="df-recipe-badges absolute top-3 left-3 flex flex-wrap items-center gap-1">
           <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
@@ -126,9 +127,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onSelect, onEdit
 
       {/* Card Metadata Footer */}
       <div className="df-recipe-meta flex flex-wrap items-center justify-between">
-        <div className="flex items-center gap-1">
-          <Clock className="h-3.5 w-3.5 text-culinary-500" />
-          <span>{(recipe.prepTimeMinutes || 0) + (recipe.cookTimeMinutes || 0)} mins</span>
+        <div className="df-recipe-time flex items-center gap-1">
+          <Clock aria-hidden="true" className="h-3.5 w-3.5 text-culinary-500" />
+          <span className="df-recipe-time-values">{recipeCardTime(recipe.prepTimeMinutes,recipe.cookTimeMinutes).map(part=><span key={part}>{part}</span>)}</span>
         </div>
         <div className="flex items-center gap-1">
           <Flame className="h-3.5 w-3.5 text-terracotta-500" />
